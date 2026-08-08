@@ -429,6 +429,37 @@ async function preparerImagesCommercant(tmpDir, commercant) {
   }
 }
 
+/**
+ * Convertit une couleur au format attendu par Apple.
+ *
+ * PassKit n'accepte que « rgb(r, g, b) ». Une valeur hexadécimale comme
+ * « #16a34a » rend le pass invalide : iOS le rejette sans explication, et
+ * Safari affiche « ne peut pas télécharger ce fichier ». Le tableau de bord
+ * produit des couleurs en hexadécimal — il faut donc les traduire ici.
+ */
+function couleurApple(valeur, defaut = 'rgb(99, 102, 241)') {
+  if (!valeur || typeof valeur !== 'string') return defaut;
+  const texte = valeur.trim();
+
+  // Déjà au bon format
+  if (/^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(texte)) return texte;
+
+  // Hexadécimal, en 3 ou 6 caractères
+  const hex = texte.replace('#', '');
+  const complet = hex.length === 3
+    ? hex.split('').map(c => c + c).join('')
+    : hex;
+
+  if (/^[0-9a-f]{6}$/i.test(complet)) {
+    const r = parseInt(complet.slice(0, 2), 16);
+    const v = parseInt(complet.slice(2, 4), 16);
+    const b = parseInt(complet.slice(4, 6), 16);
+    return `rgb(${r}, ${v}, ${b})`;
+  }
+
+  return defaut;
+}
+
 async function generatePkpassBuffer(carte, commercant) {
   if (!isConfigured()) return null;
 
@@ -508,9 +539,9 @@ async function generatePkpassBuffer(carte, commercant) {
         .replace(/\{\{SERIAL_NUMBER\}\}/g, serialNumber)
         .replace(/\{\{TEAM_IDENTIFIER\}\}/g, APPLE_TEAM_ID)
         .replace(/\{\{ORGANIZATION_NAME\}\}/g, commercant.nom_enseigne || 'Mon Commerce')
-        .replace(/\{\{BACKGROUND_COLOR\}\}/g, commercant.carte_couleur_primaire || '#6366f1')
-        .replace(/\{\{FOREGROUND_COLOR\}\}/g, commercant.carte_couleur_secondaire || '#ffffff')
-        .replace(/\{\{LABEL_COLOR\}\}/g, commercant.carte_couleur_secondaire || '#ffffff')
+        .replace(/\{\{BACKGROUND_COLOR\}\}/g, couleurApple(commercant.carte_couleur_primaire, 'rgb(99, 102, 241)'))
+        .replace(/\{\{FOREGROUND_COLOR\}\}/g, couleurApple(commercant.carte_couleur_secondaire, 'rgb(255, 255, 255)'))
+        .replace(/\{\{LABEL_COLOR\}\}/g, couleurApple(commercant.carte_couleur_secondaire, 'rgb(255, 255, 255)'))
         .replace(/\{\{POINTS\}\}/g, String(carte.points || 0))
         .replace(/\{\{POINTS_REWARD\}\}/g, String(commercant.points_recompense || 10))
         .replace(/\{\{VISITS\}\}/g, String(carte.visites || 0))
@@ -537,6 +568,41 @@ async function generatePkpassBuffer(carte, commercant) {
     // iOS refuse avec « Safari ne peut pas télécharger ce fichier ».
     delete passData.locations;
     delete passData.maxDistance;
+
+    // Nettoyage systématique : iOS rejette un pass contenant un champ sans
+    // valeur exploitable, et le refus est silencieux — d'où l'importance de
+    // ne laisser passer que des champs complets.
+    const typeCarte = ['storeCard', 'coupon', 'eventTicket', 'boardingPass', 'generic']
+      .find(t => passData[t]);
+    if (typeCarte) {
+      for (const zone of ['headerFields', 'primaryFields', 'secondaryFields', 'auxiliaryFields', 'backFields']) {
+        if (!Array.isArray(passData[typeCarte][zone])) continue;
+        passData[typeCarte][zone] = passData[typeCarte][zone]
+          .filter(champ => {
+            const valeur = champ && champ.value;
+            return valeur !== undefined && valeur !== null && String(valeur).trim() !== '';
+          })
+          .map(champ => {
+            // Un changeMessage doit contenir %@, sinon le champ est invalide
+            if (champ.changeMessage && !String(champ.changeMessage).includes('%@')) {
+              const { changeMessage, ...reste } = champ;
+              return reste;
+            }
+            return champ;
+          });
+        if (passData[typeCarte][zone].length === 0) delete passData[typeCarte][zone];
+      }
+    }
+
+    // Format moderne du code-barres, en plus de l'ancien pour les vieux iOS
+    if (passData.barcode && !passData.barcodes) {
+      passData.barcodes = [passData.barcode];
+    }
+
+    // Une date mal formée invalide le pass
+    if (passData.relevantDate && isNaN(Date.parse(passData.relevantDate))) {
+      delete passData.relevantDate;
+    }
 
     if (commercant.module_geolocalisation !== false && commercant.latitude && commercant.longitude) {
       const rayon = parseInt(commercant.rayon_geoloc_metres) || 200;

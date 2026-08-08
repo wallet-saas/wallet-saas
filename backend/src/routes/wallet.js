@@ -287,6 +287,15 @@ router.get('/diag/:serial', async (req, res) => {
           if (Array.isArray(contenu.locations) && contenu.locations.length === 0) problemes.push('locations est un tableau vide — le retirer');
           if (contenu.relevantDate && isNaN(Date.parse(contenu.relevantDate))) problemes.push('relevantDate mal formée');
 
+          // Apple n'accepte que « rgb(r, g, b) » : une couleur hexadécimale
+          // invalide tout le pass.
+          for (const cle of ['backgroundColor', 'foregroundColor', 'labelColor', 'stripColor']) {
+            const c = contenu[cle];
+            if (c && !/^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(String(c))) {
+              problemes.push(`${cle} = "${c}" — Apple exige le format rgb(r, g, b)`);
+            }
+          }
+
           // Les champs vides ou non textuels sont une cause fréquente de rejet
           const champs = typeDeCarte ? (contenu[typeDeCarte] || {}) : {};
           for (const zone of ['headerFields', 'primaryFields', 'secondaryFields', 'auxiliaryFields', 'backFields']) {
@@ -308,6 +317,7 @@ router.get('/diag/:serial', async (req, res) => {
                     webServiceURL: contenu.webServiceURL || '(aucun)',
                     locations: Array.isArray(contenu.locations) ? contenu.locations.length : 'absent',
                     maxDistance: contenu.maxDistance ?? '(aucun)',
+                    couleurs: `${contenu.backgroundColor} / ${contenu.foregroundColor}`,
                   });
         } else {
           ajouter('Structure de pass.json', false, 'pass.json absent de l\'archive');
