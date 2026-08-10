@@ -624,7 +624,14 @@ async function generatePkpassBuffer(carte, commercant) {
     files.sort().forEach(f => {
       manifest[f] = sha1(path.join(tmpDir, f));
     });
-    fs.writeFileSync(path.join(tmpDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    // La signature est DÉTACHÉE : iOS recalcule le digest à partir du
+    // manifest.json contenu dans le zip et le compare à celui de la signature.
+    // Les deux doivent donc porter sur exactement les mêmes octets. On sérialise
+    // une seule fois et on réutilise cette chaîne pour l'écriture ET la
+    // signature — l'écrire indenté puis signer la version compacte produit deux
+    // digests différents, et le pass est rejeté sans message.
+    const manifestJson = JSON.stringify(manifest, null, 2);
+    fs.writeFileSync(path.join(tmpDir, 'manifest.json'), manifestJson);
 
     // Signature
     const signerCertPem = loadCert('APPLE_SIGNER_CERT_BASE64', 'signerCert.pem');
@@ -634,13 +641,24 @@ async function generatePkpassBuffer(carte, commercant) {
     // Générer une signature PKCS#7 (CMS) détachée — exigé par Apple Wallet
     const wwdrPem = loadCert('APPLE_WWDR_BASE64', 'wwdr.pem');
     const p7 = forge.pkcs7.createSignedData();
-    p7.content = forge.util.createBuffer(JSON.stringify(manifest));
+    p7.content = forge.util.createBuffer(manifestJson, 'utf8');
     p7.addCertificate(forge.pki.certificateFromPem(signerCertPem));
     if (wwdrPem) p7.addCertificate(forge.pki.certificateFromPem(wwdrPem));
     p7.addSigner({
       key: forge.pki.privateKeyFromPem(signerKeyPem),
       certificate: forge.pki.certificateFromPem(signerCertPem),
       digestAlgorithm: forge.pki.oids.sha256,
+      // Sans ces trois attributs, node-forge produit une signature dont le champ
+      // auth_attr est ABSENT. PassKit refuse alors le pass sans aucun message :
+      // Safari se contente de « ne peut pas télécharger ce fichier ». La
+      // signature est pourtant cryptographiquement valide — c'est la structure
+      // CMS qui est incomplète, ce qui rend le diagnostic trompeur.
+      // messageDigest et signingTime sont calculés par forge au moment du sign().
+      authenticatedAttributes: [
+        { type: forge.pki.oids.contentType, value: forge.pki.oids.data },
+        { type: forge.pki.oids.messageDigest },
+        { type: forge.pki.oids.signingTime },
+      ],
     });
     p7.sign({ detached: true });
     const signature = Buffer.from(forge.asn1.toDer(p7.toAsn1()).getBytes(), 'binary');
