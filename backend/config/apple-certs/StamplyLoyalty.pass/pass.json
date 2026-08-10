@@ -5,7 +5,7 @@
   "teamIdentifier": "{{TEAM_IDENTIFIER}}",
   "organizationName": "{{ORGANIZATION_NAME}}",
   "description": "Carte de fidélité {{ORGANIZATION_NAME}}",
-  "logoText": "{{ORGANIZATION_NAME}}",
+  "logoText": "{{LOGO_TEXT}}",
   "backgroundColor": "{{BACKGROUND_COLOR}}",
   "foregroundColor": "{{FOREGROUND_COLOR}}",
   "labelColor": "{{LABEL_COLOR}}",
@@ -13,12 +13,12 @@
     "message": "{{SERIAL_NUMBER}}",
     "format": "PKBarcodeFormatQR",
     "messageEncoding": "iso-8859-1",
-    "altText": "Scannez pour cumuler des points"
+    "altText": "{{BARCODE_TEXT}}"
   },
   "storeCard": {
-    "primaryFields": [
+    "headerFields": [
       {
-        "key": "points",
+        "key": "compteur",
         "label": "{{HEADER_LABEL}}",
         "value": "{{HEADER_VALUE}}",
         "changeMessage": "{{HEADER_CHANGE}}",
@@ -27,19 +27,19 @@
     ],
     "secondaryFields": [
       {
-        "key": "reward",
-        "label": "{{SECOND_LABEL}}",
-        "value": "{{SECOND_VALUE}}",
+        "key": "gauche",
+        "label": "{{GAUCHE_LABEL}}",
+        "value": "{{GAUCHE_VALUE}}",
         "textAlignment": "PKTextAlignmentLeft"
+      },
+      {
+        "key": "droite",
+        "label": "{{DROITE_LABEL}}",
+        "value": "{{DROITE_VALUE}}",
+        "textAlignment": "PKTextAlignmentRight"
       }
     ],
     "auxiliaryFields": [
-      {
-        "key": "visits",
-        "label": "VISITES",
-        "value": "{{VISITS}}",
-        "textAlignment": "PKTextAlignmentLeft"
-      },
       {
         "key": "stamply_notif",
         "label": " ",

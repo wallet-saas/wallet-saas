@@ -382,7 +382,7 @@ async function telechargerImage(url) {
  * Écrit les images du commerçant dans le dossier du pass.
  * Toute erreur est absorbée : on garde alors les images du template.
  */
-async function preparerImagesCommercant(tmpDir, commercant) {
+async function preparerImagesCommercant(tmpDir, commercant, champs, couleurs) {
   if (!commercant) return;
 
   let sharp;
@@ -391,17 +391,16 @@ async function preparerImagesCommercant(tmpDir, commercant) {
   } catch (err) {
     // Sans sharp on garde les images du gabarit — mais en silence, le commerçant
     // croit que son logo n'est pas pris en compte alors que c'est l'hébergeur.
-    console.error('[AppleWallet] sharp indisponible — logo du gabarit conservé :', err.message);
+    console.error('[AppleWallet] sharp indisponible — images du gabarit conservées :', err.message);
     return;
   }
 
-  // Seul le logo est repris. L'image de fond n'est PAS posée sur le pass :
-  // Apple ne sait afficher qu'un bandeau (strip) de 375×123 en haut de la
-  // carte, ce qui ne ressemble pas à l'image plein cadre montrée dans
-  // l'éditeur. Plutôt que de livrer au client une carte différente de celle
-  // dessinée par le commerçant, l'image de fond reste réservée à Google
-  // Wallet, et le tableau de bord le dit explicitement.
-  const logoBuffer = await telechargerImage(commercant.carte_logo_url);
+  // Logo et photo sont récupérés en parallèle : le pass ne doit jamais attendre
+  // deux téléchargements l'un après l'autre.
+  const [logoBuffer, photoBuffer] = await Promise.all([
+    telechargerImage(commercant.carte_logo_url),
+    telechargerImage(commercant.carte_background_image_url),
+  ]);
 
   if (logoBuffer) {
     try {
@@ -432,11 +431,28 @@ async function preparerImagesCommercant(tmpDir, commercant) {
     console.error(`[AppleWallet] Logo configuré mais inaccessible : ${commercant.carte_logo_url}`);
   }
 
+  // Le bandeau illustré : la photo du commerce, avec les pastilles de tampons
+  // incrustées dessus quand le programme en utilise.
+  try {
+    const bandeau = await ecrireBandeau({
+      sharp,
+      dossier: tmpDir,
+      photoBuffer,
+      couleurFond: couleurs.fond,
+      couleurTexte: couleurs.texte,
+      tampons: champs.tampons,
+    });
+    return { logo: !!logoBuffer, bandeau };
+  } catch (err) {
+    console.error('[AppleWallet] Bandeau non généré:', err.message);
+    return { logo: !!logoBuffer, bandeau: false };
+  }
 }
 
 // La conversion des couleurs vit dans couleurCarteService : le tableau de bord,
 // Apple et Google doivent appliquer exactement la même règle.
 const { versRgbApple, couleurTexteLisible, couleurFondCarte } = require('./couleurCarteService');
+const { ecrireBandeau } = require('./bandeauCarteService');
 
 async function generatePkpassBuffer(carte, commercant) {
   if (!isConfigured()) return null;
@@ -459,13 +475,9 @@ async function generatePkpassBuffer(carte, commercant) {
       }
     }
 
-    // Remplacer par les images du commerçant (logo, image de fond)
-    await preparerImagesCommercant(tmpDir, commercant);
-
     // Générer pass.json
     const template = getPassTemplate();
     const { type: carteType, config: typeConfig } = carteTypeService.getTypeConfig(commercant || {});
-    const display = carteTypeService.displayFields({ type: carteType, config: typeConfig, carte, commercant });
     // Lien de collecte d'avis (rating gate) au dos du pass — iOS le rend cliquable
     const avisLink = commercant?.module_avis_google && carte?.commercant_id
       ? `${API_URL}/api/avis/collecte/${carte.commercant_id}`
@@ -523,6 +535,17 @@ async function generatePkpassBuffer(carte, commercant) {
       commercant.carte_text_color_auto !== false
     );
 
+    // Les champs d'affichage sont calculés APRÈS la relecture de la carte en
+    // base : sinon le pass part avec le compteur d'avant le dernier scan.
+    const display = carteTypeService.displayFields({ type: carteType, config: typeConfig, carte, commercant });
+
+    // Images du commerçant : logo, puis bandeau illustré (qui a besoin de
+    // connaître les tampons et la couleur pour dessiner les pastilles).
+    const imagesFaites = await preparerImagesCommercant(tmpDir, commercant, display, {
+      fond: couleurFond,
+      texte: couleurTexte,
+    }) || {};
+
     const passData = JSON.parse(
       JSON.stringify(template)
         .replace(/\{\{SERIAL_NUMBER\}\}/g, serialNumber)
@@ -531,14 +554,15 @@ async function generatePkpassBuffer(carte, commercant) {
         .replace(/\{\{BACKGROUND_COLOR\}\}/g, versRgbApple(couleurFond))
         .replace(/\{\{FOREGROUND_COLOR\}\}/g, versRgbApple(couleurTexte, 'rgb(255, 255, 255)'))
         .replace(/\{\{LABEL_COLOR\}\}/g, versRgbApple(couleurTexte, 'rgb(255, 255, 255)'))
-        .replace(/\{\{POINTS\}\}/g, String(carte.points || 0))
-        .replace(/\{\{POINTS_REWARD\}\}/g, String(commercant.points_recompense || 10))
-        .replace(/\{\{VISITS\}\}/g, String(carte.visites || 0))
-        .replace(/\{\{HEADER_LABEL\}\}/g, display.header_label)
-        .replace(/\{\{HEADER_VALUE\}\}/g, display.header_value)
+        .replace(/\{\{LOGO_TEXT\}\}/g, imagesFaites.logo ? '' : (commercant.nom_enseigne || ''))
+        .replace(/\{\{BARCODE_TEXT\}\}/g, 'Scannez pour cumuler')
+        .replace(/\{\{HEADER_LABEL\}\}/g, display.header_absent ? '' : display.header_label)
+        .replace(/\{\{HEADER_VALUE\}\}/g, display.header_absent ? '' : display.header_value)
         .replace(/\{\{HEADER_CHANGE\}\}/g, display.header_change)
-        .replace(/\{\{SECOND_LABEL\}\}/g, display.second_label)
-        .replace(/\{\{SECOND_VALUE\}\}/g, display.second_value)
+        .replace(/\{\{GAUCHE_LABEL\}\}/g, display.gauche_label)
+        .replace(/\{\{GAUCHE_VALUE\}\}/g, display.gauche_value)
+        .replace(/\{\{DROITE_LABEL\}\}/g, display.droite_label)
+        .replace(/\{\{DROITE_VALUE\}\}/g, display.droite_value)
         .replace(/\{\{PROGRAMME_DESC\}\}/g, display.programme)
         .replace(/\{\{AVIS_LINK\}\}/g, avisLink)
         .replace(/\{\{ADDRESS\}\}/g, [commercant.adresse, commercant.ville].filter(Boolean).join(', ') || '')
@@ -557,6 +581,11 @@ async function generatePkpassBuffer(carte, commercant) {
     // iOS refuse avec « Safari ne peut pas télécharger ce fichier ».
     delete passData.locations;
     delete passData.maxDistance;
+
+    // Quand le commerçant a un logo, son nom y figure déjà : le répéter à côté
+    // le ferait tronquer au milieu (« Pharmacie… »). Une clé vide est en outre
+    // refusée par iOS, donc on la retire plutôt que de la laisser vide.
+    if (!passData.logoText) delete passData.logoText;
 
     // Nettoyage systématique : iOS rejette un pass contenant un champ sans
     // valeur exploitable, et le refus est silencieux — d'où l'importance de

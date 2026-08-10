@@ -119,18 +119,15 @@ export function LoyaltyTypeConfigFields({ type, config, setCfg }: Omit<Props, 'o
             max={20}
           />
           <label className="block text-sm">
-            <span className="text-gray-700">Emoji du tampon</span>
+            <span className="text-gray-700">Dessin du tampon</span>
             <div className="mt-1 flex gap-2 flex-wrap items-center">
-              {['⭐', '☕', '🍕', '🍔', '🥐', '💇', '🐾', '❤️'].map(e => (
+              {['⭐', '☕', '🍕', '🍔', '🥐', '💇', '🐾', '❤️', '🎁', '🌸', '💊', '🥖'].map(e => (
                 <button key={e} type="button" onClick={() => setCfg('tampon_emoji', e)}
                   className={`h-9 w-9 rounded-lg border text-lg ${
                     (config.tampon_emoji ?? '⭐') === e ? 'border-indigo-500 bg-indigo-50' : 'border-gray-200'
                   }`}>{e}</button>
               ))}
-              <input type="text" maxLength={4} className="h-9 w-16 rounded-lg border border-gray-300 p-2 text-center"
-                value={config.tampon_emoji ?? '⭐'}
-                onChange={e => setCfg('tampon_emoji', e.target.value || '⭐')} />
-            </div>
+</div>
           </label>
           <label className="block text-sm">
             <span className="text-gray-700">Récompense offerte</span>

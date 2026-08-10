@@ -132,16 +132,20 @@ export interface ApercuChampsRequete {
   couleur_texte_auto?: boolean;
   points?: number;
   visites?: number;
+  solde?: number;
+  total_depense?: number;
+  client_nom?: string;
 }
 
 export interface ApercuChamps {
   header_label: string;
   header_value: string;
-  second_label: string;
-  second_value: string;
+  gauche_label: string;
+  gauche_value: string;
+  droite_label: string;
+  droite_value: string;
+  tampons: { requis: number; acquis: number; emoji: string; trace: string } | null;
   programme: string;
-  visites_label: string;
-  visites_valeur: string;
   logo_texte: string;
   code_barre_texte: string;
   couleur_fond: string;

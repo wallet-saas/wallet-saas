@@ -450,6 +450,7 @@ router.post('/apercu-champs', (req, res) => {
   try {
     const carteTypeService = require('../services/carteTypeService');
     const { couleurTexteLisible, couleurFondCarte } = require('../services/couleurCarteService');
+    const { traceIcone } = require('../services/iconesTampon');
 
     const commercant = {
       carte_type: req.body.carte_type,
@@ -462,6 +463,7 @@ router.post('/apercu-champs', (req, res) => {
     };
     // Carte de démonstration : ce que verrait un client à ce stade de son cumul.
     const carte = {
+      client_nom: req.body.client_nom || 'Jean Dupont',
       points: Number(req.body.points) || 0,
       visites: Number(req.body.visites) || 0,
       solde: Number(req.body.solde) || 0,
@@ -481,11 +483,20 @@ router.post('/apercu-champs', (req, res) => {
     return res.json({
       success: true,
       data: {
-        ...champs,
-        visites_label: 'VISITES',
-        visites_valeur: String(carte.visites),
+        // L'en-tête n'existe pas sur tous les programmes : sur une carte à
+        // tampons, ce sont les pastilles qui portent l'information.
+        header_label: champs.header_absent ? '' : champs.header_label,
+        header_value: champs.header_absent ? '' : champs.header_value,
+        gauche_label: champs.gauche_label,
+        gauche_value: champs.gauche_value,
+        droite_label: champs.droite_label,
+        droite_value: champs.droite_value,
+        // Le dessin de la pastille est renvoyé avec les champs : le navigateur
+        // n'a ainsi aucune copie des icônes à maintenir de son côté.
+        tampons: champs.tampons ? { ...champs.tampons, trace: traceIcone(champs.tampons.emoji) } : null,
+        programme: champs.programme,
         logo_texte: commercant.nom_enseigne,
-        code_barre_texte: 'Scannez pour cumuler des points',
+        code_barre_texte: 'Scannez pour cumuler',
         couleur_fond: couleurFond,
         couleur_texte: couleurTexte,
       },

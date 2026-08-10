@@ -197,11 +197,12 @@ export function CardEditor({ design, onChange, cardData, onCardDataChange, onIma
             {/* Background Image */}
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-2">
-                Image de fond — Google Wallet uniquement
+                Photo de la carte
               </label>
               <p className="text-xs text-gray-500 mb-3">
-                Apple Wallet n'accepte aucune photo en fond de carte. Sur Google Wallet, elle
-                s'affiche en bas de la carte. Format recommandé : 1200×750px.
+                La bande illustrée sous votre logo. C'est elle qui donne son allure à la carte.
+                Sur un programme à tampons, les pastilles se posent dessus.
+                Format recommandé : 1200×400px (bande large).
               </p>
               <div
                 onClick={() => !readOnly && bgInputRef.current?.click()}
@@ -347,7 +348,7 @@ export function CardEditor({ design, onChange, cardData, onCardDataChange, onIma
               </label>
               <p className="text-xs text-gray-500 mb-3">
                 C'est la couleur que votre client verra dans Apple Wallet et Google Wallet.
-                Les deux n'acceptent qu'une seule couleur unie : ni dégradé, ni photo en fond de carte.
+                Les deux n'acceptent qu'une seule couleur unie, sans dégradé.
               </p>
               <div className="flex items-center gap-3">
                 <input
@@ -387,9 +388,9 @@ export function CardEditor({ design, onChange, cardData, onCardDataChange, onIma
             <div>
               <p className="text-xs font-semibold text-amber-700">Ce que les Wallets ne savent pas afficher</p>
               <p className="text-xs text-amber-600 mt-1">
-                Apple Wallet et Google Wallet imposent une couleur unie et la police du téléphone.
-                Votre image de fond apparaît uniquement sur Google Wallet, en bas de la carte.
-                Tout le reste de l'aperçu correspond exactement à ce que recevra votre client.
+                Apple Wallet et Google Wallet imposent la disposition des textes et la police du
+                téléphone. Vous choisissez le logo, la photo et la couleur — le reste est fixe,
+                et c'est ce qui rend la carte lisible en trois secondes au comptoir.
               </p>
             </div>
           </div>

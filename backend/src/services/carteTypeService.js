@@ -207,91 +207,158 @@ function applyScan({ type: carteType, config, carte, params = {} }) {
 }
 
 /**
- * Champs d'affichage du pass (Apple + Google) selon le type.
- * header = zone principale (en haut à droite), second = champ secondaire.
+ * Champs d'affichage de la carte, pour Apple comme pour Google.
+ *
+ * La carte a toujours la même structure, quel que soit le programme :
+ *   - en-tête      : le compteur principal, en haut à droite du logo
+ *   - bandeau      : l'image du commerce, avec les pastilles s'il y a des tampons
+ *   - gauche/droite: deux informations sous le bandeau
+ *   - code         : le QR en bas
+ *
+ * Le commerçant choisit son logo, sa photo et sa couleur. Les textes, eux,
+ * restent toujours à la même place : c'est ce qui rend la carte lisible en
+ * trois secondes au comptoir.
  */
 function displayFields({ type: carteType, config, carte, commercant }) {
   const type = typeEffectif(carteType, config, carte);
   const points = carte?.points || 0;
+  const prenom = (carte?.client_nom || '').trim().split(/\s+/)[0] || 'Client';
+  // Format français, avec séparateur de milliers : « 1 250,00 € ». Sur une
+  // carte lue en trois secondes, « 125000 » et « 1 250,00 » ne se valent pas.
+  const euros = (n) => {
+    const [entier, decimales] = (Number(n) || 0).toFixed(2).split('.');
+    return `${entier.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f')},${decimales} €`;
+  };
 
-  // Le commerçant peut réécrire les deux libellés affichés sur sa carte
-  // (« TAMPONS », « PROCHAIN CADEAU À »…). S'il ne saisit rien, on garde
-  // le libellé par défaut du programme choisi.
+  // Le commerçant peut réécrire les libellés affichés sur sa carte.
+  // S'il ne saisit rien, on garde le libellé par défaut du programme choisi.
   const perso = (defaut, cle) => (config?.[cle] || '').trim() || defaut;
 
+  // Base commune : tout ce que chaque programme n'a pas besoin de redéfinir.
+  const carteBase = {
+    header_label: '', header_value: '', header_change: '%@',
+    gauche_label: 'PRÉNOM', gauche_value: prenom,
+    droite_label: '', droite_value: '',
+    tampons: null,
+    programme: '',
+  };
+
+  let specifique;
+
   switch (type) {
-    case 'points':
-      return {
-        header_label: perso('POINTS', 'label_principal'), header_value: String(points),
+    case 'points': {
+      const seuil = config.points_recompense || 100;
+      const restants = Math.max(seuil - points, 0);
+      specifique = {
+        header_label: perso('POINTS', 'label_principal'),
+        header_value: String(points),
         header_change: 'Vous avez %@ points !',
-        second_label: perso('PROCHAIN CADEAU À', 'label_secondaire'), second_value: `${config.points_recompense} points`,
-        programme: `Cumulez ${config.points_par_euro} point${config.points_par_euro > 1 ? 's' : ''} par euro dépensé. ${config.points_recompense} points = ${config.recompense_desc}.`,
+        droite_label: perso('POUR CADEAU SUIVANT', 'label_secondaire'),
+        droite_value: restants > 0 ? String(restants) : 'Cadeau disponible 🎁',
+        programme: `Cumulez ${config.points_par_euro} point${config.points_par_euro > 1 ? 's' : ''} par euro dépensé. ${seuil} points = ${config.recompense_desc}.`,
       };
-    case 'tampons': {
-      const emoji = config.tampon_emoji || '⭐';
-      const requis = config.tampons_requis || 10;
-      const acquis = Math.min(points, requis);
-      // Rangée visuelle de tampons (pleins + vides), comme sur une carte papier.
-      // Au-delà de 12 cases la rangée devient illisible : on repasse en compteur.
-      const rangee = requis <= 12
-        ? emoji.repeat(acquis) + '◦'.repeat(Math.max(requis - acquis, 0))
-        : `${points}/${requis}`;
-      const restants = Math.max(requis - points, 0);
-      return {
-        header_label: perso('VOS TAMPONS', 'label_principal'), header_value: rangee,
-        header_change: 'Vos tampons : %@',
-        second_label: perso('JUSQU\'À LA RÉCOMPENSE', 'label_secondaire'),
-        second_value: restants > 0 ? `${restants} tampon${restants > 1 ? 's' : ''}` : 'Récompense disponible 🎉',
-        programme: `1 visite = 1 tampon ${emoji}. ${requis} tampons = ${config.recompense_desc}.`,
-      };
+      break;
     }
+
+    case 'tampons': {
+      const requis = config.tampons_requis || 10;
+      const restants = Math.max(requis - points, 0);
+      const disponibles = Math.floor(points / requis);
+      specifique = {
+        // Pas d'en-tête : les pastilles du bandeau disent déjà où en est le client.
+        header_change: 'Vos tampons : %@',
+        gauche_label: perso("TAMPONS JUSQU'À LA RÉCOMPENSE", 'label_principal'),
+        gauche_value: restants > 0 ? `${restants} tampon${restants > 1 ? 's' : ''}` : 'Récompense disponible 🎉',
+        droite_label: perso('RÉCOMPENSES DISPONIBLES', 'label_secondaire'),
+        droite_value: `${disponibles} récompense${disponibles > 1 ? 's' : ''}`,
+        tampons: { requis, acquis: Math.min(points, requis), emoji: config.tampon_emoji || '⭐' },
+        programme: `1 visite = 1 tampon. ${requis} tampons = ${config.recompense_desc}.`,
+      };
+      break;
+    }
+
     case 'cashback':
-      return {
-        header_label: perso('CAGNOTTE', 'label_principal'), header_value: `${(carte?.solde || 0).toFixed(2)} €`,
+      specifique = {
+        header_label: perso('CAGNOTTE', 'label_principal'),
+        header_value: euros(carte?.solde),
         header_change: 'Cagnotte : %@',
-        second_label: perso('CASHBACK', 'label_secondaire'), second_value: `${config.cashback_pourcent}% sur vos achats`,
+        droite_label: perso('CASHBACK', 'label_secondaire'),
+        droite_value: `${config.cashback_pourcent} %`,
         programme: `${config.cashback_pourcent}% de chaque achat est crédité sur votre cagnotte, utilisable en caisse.`,
       };
+      break;
+
     case 'remise': {
       const palier = palierActuel(config.paliers, carte?.total_depense);
-      const prochains = (config.paliers || []).filter(p => p.seuil > (carte?.total_depense || 0)).sort((a, b) => a.seuil - b.seuil);
-      const prochain = prochains[0];
-      return {
-        header_label: perso('STATUT', 'label_principal'), header_value: carte?.statut_palier || palier.nom,
-        header_change: 'Votre statut : %@',
-        second_label: perso('REMISE ACTUELLE', 'label_secondaire'), second_value: `-${palier.remise}%`,
+      const prochain = (config.paliers || [])
+        .filter(p => p.seuil > (carte?.total_depense || 0))
+        .sort((a, b) => a.seuil - b.seuil)[0];
+      specifique = {
+        header_label: perso('CUMUL', 'label_principal'),
+        header_value: euros(carte?.total_depense),
+        header_change: 'Cumul : %@',
+        droite_label: perso('STATUT', 'label_secondaire'),
+        droite_value: carte?.statut_palier || palier.nom,
         programme: `Votre remise augmente avec vos achats cumulés : ${(config.paliers || []).map(p => `${p.nom} (-${p.remise}%) dès ${p.seuil}€`).join(', ')}.${prochain ? ` Prochain palier : ${prochain.nom} à ${prochain.seuil}€.` : ''}`,
       };
+      break;
     }
+
     case 'carte_cadeau':
-      return {
-        header_label: perso('SOLDE', 'label_principal'), header_value: `${(carte?.solde || 0).toFixed(2)} €`,
+      specifique = {
+        header_label: perso('SOLDE', 'label_principal'),
+        header_value: euros(carte?.solde),
         header_change: 'Solde : %@',
-        second_label: perso('CARTE CADEAU', 'label_secondaire'), second_value: commercant?.nom_enseigne || '',
+        droite_label: perso('CARTE CADEAU', 'label_secondaire'),
+        droite_value: commercant?.nom_enseigne || 'Valable en caisse',
         programme: `Carte cadeau utilisable en caisse chez ${commercant?.nom_enseigne || 'votre commerce'}, en une ou plusieurs fois.`,
       };
+      break;
+
     case 'membre':
-      return {
-        header_label: perso('STATUT', 'label_principal'), header_value: config.statut_defaut || 'Membre',
+      specifique = {
+        header_label: perso('STATUT', 'label_principal'),
+        header_value: config.statut_defaut || 'Membre',
         header_change: 'Votre statut : %@',
-        second_label: perso('MEMBRE', 'label_secondaire'), second_value: 'Actif',
+        droite_label: perso('VISITES', 'label_secondaire'),
+        droite_value: String(carte?.visites || 0),
         programme: `Carte de membre ${commercant?.nom_enseigne || ''} — présentez-la à chaque visite.`,
       };
+      break;
+
     case 'coupon':
-      return {
-        header_label: perso('COUPON', 'label_principal'), header_value: 'À utiliser',
+      specifique = {
+        // Pas d'en-tête : l'offre doit occuper toute la largeur pour rester lisible.
         header_change: '%@',
-        second_label: perso('OFFRE', 'label_secondaire'), second_value: config.offre,
+        droite_label: perso('OFFRE', 'label_secondaire'),
+        droite_value: config.offre,
         programme: `Présentez ce coupon en caisse pour profiter de l'offre : ${config.offre}. Après utilisation, il devient votre carte de fidélité.`,
       };
+      break;
+
     default:
-      return {
-        header_label: perso('POINTS', 'label_principal'), header_value: String(points),
+      specifique = {
+        header_label: perso('POINTS', 'label_principal'),
+        header_value: String(points),
         header_change: 'Vous avez %@ points !',
-        second_label: perso('FIDÉLITÉ', 'label_secondaire'), second_value: '',
-        programme: '',
+        droite_label: perso('FIDÉLITÉ', 'label_secondaire'),
+        droite_value: '',
       };
   }
+
+  const champs = { ...carteBase, ...specifique };
+
+  // Google Wallet n'affiche que deux compteurs. On lui donne l'en-tête quand il
+  // existe, sinon l'information de gauche : jamais un libellé vide.
+  champs.second_label = champs.droite_label;
+  champs.second_value = champs.droite_value;
+  if (!champs.header_value) {
+    champs.header_label = champs.gauche_label;
+    champs.header_value = champs.gauche_value;
+    champs.header_absent = true;
+  }
+
+  return champs;
 }
 
 module.exports = { TYPES, TYPES_AVEC_MONTANT, getTypeConfig, applyScan, displayFields, typeEffectif, palierActuel };
