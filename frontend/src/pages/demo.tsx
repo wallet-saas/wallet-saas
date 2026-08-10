@@ -65,6 +65,7 @@ export default function DemoPage() {
     background_image_url: '',
     logo_url: '',
     font_family: 'sans' as const,
+    couleur_carte: couleur,
     text_color: '#FFFFFF',
     text_color_auto: true,
     overlay_opacity: 20,

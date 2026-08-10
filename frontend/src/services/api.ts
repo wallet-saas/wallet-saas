@@ -112,7 +112,41 @@ export const walletApi = {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
+  // Les libellés de l'aperçu sont calculés par le serveur, avec la fonction qui
+  // remplit réellement la carte. Les recopier dans le navigateur, c'est
+  // reprendre le risque d'afficher au commerçant une carte qui n'existe pas.
+  apercuChamps: (data: ApercuChampsRequete) =>
+    request<ApercuChamps>('/api/wallet/apercu-champs', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
 };
+
+export interface ApercuChampsRequete {
+  carte_type?: string;
+  carte_type_config?: Record<string, any>;
+  points_recompense?: number;
+  nom_enseigne?: string;
+  couleur_carte?: string;
+  couleur_texte?: string;
+  couleur_texte_auto?: boolean;
+  points?: number;
+  visites?: number;
+}
+
+export interface ApercuChamps {
+  header_label: string;
+  header_value: string;
+  second_label: string;
+  second_value: string;
+  programme: string;
+  visites_label: string;
+  visites_valeur: string;
+  logo_texte: string;
+  code_barre_texte: string;
+  couleur_fond: string;
+  couleur_texte: string;
+}
 
 // ─── Scan ─────────────────────────────────────────────────────────────────────
 export const scanApi = {

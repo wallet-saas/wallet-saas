@@ -4,11 +4,9 @@
  * Permet au commerçant de personnaliser sa carte avec :
  * - Image de fond (upload)
  * - Logo (upload)
- * - Police d'écriture (4 choix)
- * - Couleur du texte
- * - Overlay personnalisable (couleur unie OU dégradé + direction + opacité)
- * - Aperçu en temps réel avec données réelles (nom, tampons, récompense)
- * - Warning limitations Google Wallet
+ * - Couleur de la carte (couleur unie : la seule que les Wallets acceptent)
+ * - Couleur du texte, déduite du fond par défaut
+ * - Aperçu fidèle : les libellés viennent du serveur, pas d'une copie locale
  */
 
 import { useState, useRef, useCallback } from 'react';
@@ -27,7 +25,10 @@ export interface CardDesign {
   text_color: string;
   text_color_auto: boolean;
   
-  // Overlay
+  // Couleur de la carte — c'est CETTE couleur que le client verra dans son Wallet
+  couleur_carte: string;
+
+  // Habillage de l'aperçu web uniquement (aucun Wallet ne sait l'afficher)
   overlay_opacity: number;
   overlay_color: string;
   overlay_type: 'solid' | 'gradient';
@@ -76,12 +77,26 @@ export const DEFAULT_CARD_DESIGN: CardDesign = {
   font_family: 'sans',
   text_color: '#FFFFFF',
   text_color_auto: true,
+  couleur_carte: '#6366f1',
   overlay_opacity: 40,
   overlay_color: '#000000',
   overlay_type: 'solid',
   overlay_gradient_color2: '#1a1a2e',
   overlay_gradient_direction: 'diagonal',
 };
+
+// Couleurs proposees d'office : un commercant n'a pas a chercher un code
+// hexadecimal pour habiller sa carte.
+const COULEURS_SUGGEREES = [
+  { valeur: '#6366f1', nom: 'Indigo' },
+  { valeur: '#16a34a', nom: 'Vert' },
+  { valeur: '#0ea5e9', nom: 'Bleu' },
+  { valeur: '#dc2626', nom: 'Rouge' },
+  { valeur: '#ea580c', nom: 'Orange' },
+  { valeur: '#7c3aed', nom: 'Violet' },
+  { valeur: '#0f766e', nom: 'Sarcelle' },
+  { valeur: '#1f2937', nom: 'Anthracite' },
+];
 
 export const DEFAULT_CARD_DATA: CardProgramData = {
   commercantNom: 'Ma Boutique',
@@ -148,13 +163,10 @@ export function CardEditor({ design, onChange, cardData, onCardDataChange, onIma
     }
   };
 
-  // Check if GW limitations apply
-  const hasGWLimitations = design.overlay_type === 'gradient' || design.background_image_url !== '';
-
   const sections = [
     { id: 'images', label: 'Images', icon: Image },
     { id: 'text', label: 'Texte', icon: Type },
-    { id: 'overlay', label: 'Overlay', icon: Palette },
+    { id: 'overlay', label: 'Couleurs', icon: Palette },
   ];
 
   return (
@@ -185,10 +197,11 @@ export function CardEditor({ design, onChange, cardData, onCardDataChange, onIma
             {/* Background Image */}
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-2">
-                Image de fond
+                Image de fond — Google Wallet uniquement
               </label>
               <p className="text-xs text-gray-500 mb-3">
-                Photo qui couvre toute la carte. Format recommandé : 1200×750px.
+                Apple Wallet n'accepte aucune photo en fond de carte. Sur Google Wallet, elle
+                s'affiche en bas de la carte. Format recommandé : 1200×750px.
               </p>
               <div
                 onClick={() => !readOnly && bgInputRef.current?.click()}
@@ -261,7 +274,7 @@ export function CardEditor({ design, onChange, cardData, onCardDataChange, onIma
             {/* Police */}
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-2">
-                Police d'écriture
+                Police d'écriture — aperçu du site uniquement
               </label>
               <div className="grid grid-cols-2 gap-2">
                 {FONT_OPTIONS.map((font) => (
@@ -325,130 +338,62 @@ export function CardEditor({ design, onChange, cardData, onCardDataChange, onIma
           </div>
         )}
 
-        {/* Section: Overlay */}
+        {/* Section: Couleurs de la carte */}
         {activeSection === 'overlay' && (
           <div className="space-y-4 bg-white rounded-xl p-5 border border-gray-200">
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">
-                Type de fond
+              <label className="block text-sm font-semibold text-gray-700 mb-1">
+                Couleur de la carte
               </label>
-              <div className="grid grid-cols-2 gap-2 mb-4">
-                <button
-                  onClick={() => !readOnly && update({ overlay_type: 'solid' })}
-                  className={`px-4 py-3 rounded-lg border-2 text-sm font-medium transition-all ${
-                    design.overlay_type === 'solid'
-                      ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                      : 'border-gray-200 text-gray-600'
-                  } ${readOnly ? 'cursor-default' : ''}`}
-                >
-                  🎨 Couleur unie
-                </button>
-                <button
-                  onClick={() => !readOnly && update({ overlay_type: 'gradient' })}
-                  className={`px-4 py-3 rounded-lg border-2 text-sm font-medium transition-all ${
-                    design.overlay_type === 'gradient'
-                      ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                      : 'border-gray-200 text-gray-600'
-                  } ${readOnly ? 'cursor-default' : ''}`}
-                >
-                  🌈 Dégradé
-                </button>
-              </div>
-
-              {/* Couleur 1 */}
-              <div className="mb-3">
-                <label className="block text-xs text-gray-500 mb-1">Couleur 1</label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={design.overlay_color}
-                    onChange={(e) => !readOnly && update({ overlay_color: e.target.value })}
-                    className="w-10 h-10 rounded-lg border border-gray-300 cursor-pointer"
-                    disabled={readOnly}
-                  />
-                  <span className="text-sm text-gray-500 font-mono">{design.overlay_color}</span>
-                </div>
-              </div>
-
-              {/* Couleur 2 (gradient only) */}
-              {design.overlay_type === 'gradient' && (
-                <div className="mb-3">
-                  <label className="block text-xs text-gray-500 mb-1">Couleur 2</label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={design.overlay_gradient_color2}
-                      onChange={(e) => !readOnly && update({ overlay_gradient_color2: e.target.value })}
-                      className="w-10 h-10 rounded-lg border border-gray-300 cursor-pointer"
-                      disabled={readOnly}
-                    />
-                    <span className="text-sm text-gray-500 font-mono">{design.overlay_gradient_color2}</span>
-                  </div>
-                </div>
-              )}
-
-              {/* Direction (gradient only) */}
-              {design.overlay_type === 'gradient' && (
-                <div className="mb-3">
-                  <label className="block text-xs text-gray-500 mb-1">Direction du dégradé</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {([
-                      { value: 'horizontal', label: '→ Horizontal' },
-                      { value: 'vertical', label: '↓ Vertical' },
-                      { value: 'diagonal', label: '↘ Diagonal' },
-                    ] as const).map((dir) => (
-                      <button
-                        key={dir.value}
-                        onClick={() => !readOnly && update({ overlay_gradient_direction: dir.value })}
-                        className={`px-3 py-2 rounded-lg border text-xs font-medium transition-all ${
-                          design.overlay_gradient_direction === dir.value
-                            ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                            : 'border-gray-200 text-gray-600'
-                        } ${readOnly ? 'cursor-default' : ''}`}
-                      >
-                        {dir.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Opacity */}
-              <div>
-                <div className="flex justify-between text-xs text-gray-500 mb-1">
-                  <span>Opacité</span>
-                  <span>{design.overlay_opacity}%</span>
-                </div>
+              <p className="text-xs text-gray-500 mb-3">
+                C'est la couleur que votre client verra dans Apple Wallet et Google Wallet.
+                Les deux n'acceptent qu'une seule couleur unie : ni dégradé, ni photo en fond de carte.
+              </p>
+              <div className="flex items-center gap-3">
                 <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={design.overlay_opacity}
-                  onChange={(e) => !readOnly && update({ overlay_opacity: parseInt(e.target.value) })}
-                  className="w-full accent-indigo-600"
+                  type="color"
+                  value={design.couleur_carte}
+                  onChange={(e) => !readOnly && update({ couleur_carte: e.target.value })}
+                  className="w-12 h-12 rounded-lg border border-gray-300 cursor-pointer"
                   disabled={readOnly}
                 />
+                <span className="text-sm text-gray-500 font-mono">{design.couleur_carte}</span>
+              </div>
+
+              <div className="flex flex-wrap gap-2 mt-3">
+                {COULEURS_SUGGEREES.map(({ valeur, nom }) => (
+                  <button
+                    key={valeur}
+                    type="button"
+                    title={nom}
+                    onClick={() => !readOnly && update({ couleur_carte: valeur })}
+                    className={`w-8 h-8 rounded-full border-2 transition-all ${
+                      design.couleur_carte.toLowerCase() === valeur ? 'border-gray-900 scale-110' : 'border-white shadow'
+                    }`}
+                    style={{ backgroundColor: valeur }}
+                    disabled={readOnly}
+                  />
+                ))}
               </div>
             </div>
+
           </div>
         )}
 
-        {/* Google Wallet Warning */}
-        {hasGWLimitations && (
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-            <div className="flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-500 mt-0.5 flex-shrink-0" />
-              <div>
-                <p className="text-xs font-semibold text-amber-700">Limites Google Wallet</p>
-                <p className="text-xs text-amber-600 mt-1">
-                  {design.overlay_type === 'gradient' && "Les dégradés ne sont pas supportés par Google Wallet (couleur unie uniquement). "}
-                  {design.background_image_url && "L'image de fond sera envoyée via le champ heroImage mais l'affichage peut varier. "}
-                  Apple Wallet supporte toutes ces options.
-                </p>
-              </div>
+        {/* Ce que les Wallets ne savent pas afficher */}
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-500 mt-0.5 flex-shrink-0" />
+            <div>
+              <p className="text-xs font-semibold text-amber-700">Ce que les Wallets ne savent pas afficher</p>
+              <p className="text-xs text-amber-600 mt-1">
+                Apple Wallet et Google Wallet imposent une couleur unie et la police du téléphone.
+                Votre image de fond apparaît uniquement sur Google Wallet, en bas de la carte.
+                Tout le reste de l'aperçu correspond exactement à ce que recevra votre client.
+              </p>
             </div>
           </div>
-        )}
+        </div>
 
         {isUploading && (
           <div className="flex items-center gap-2 text-sm text-indigo-600">

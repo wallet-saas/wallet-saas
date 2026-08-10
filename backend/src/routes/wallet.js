@@ -436,4 +436,64 @@ router.get('/test-save-url', async (req, res) => {
   res.json(report);
 });
 
+/**
+ * @route   POST /api/wallet/apercu-champs
+ * @desc    Renvoie les libellés et valeurs exacts que portera la carte du client
+ * @access  Public (calcul pur : aucune donnée lue ni écrite)
+ *
+ * L'éditeur du tableau de bord affichait ses propres libellés, écrits en dur
+ * dans le navigateur. Le commerçant dessinait donc une carte que son client
+ * ne recevait jamais. Les libellés viennent maintenant de carteTypeService,
+ * la même fonction qui remplit le pass Apple et la carte Google.
+ */
+router.post('/apercu-champs', (req, res) => {
+  try {
+    const carteTypeService = require('../services/carteTypeService');
+    const { couleurTexteLisible, couleurFondCarte } = require('../services/couleurCarteService');
+
+    const commercant = {
+      carte_type: req.body.carte_type,
+      carte_type_config: req.body.carte_type_config || {},
+      points_recompense: req.body.points_recompense,
+      nom_enseigne: req.body.nom_enseigne || 'Mon commerce',
+      carte_couleur_primaire: req.body.couleur_carte,
+      carte_text_color: req.body.couleur_texte,
+      carte_text_color_auto: req.body.couleur_texte_auto,
+    };
+    // Carte de démonstration : ce que verrait un client à ce stade de son cumul.
+    const carte = {
+      points: Number(req.body.points) || 0,
+      visites: Number(req.body.visites) || 0,
+      solde: Number(req.body.solde) || 0,
+      total_depense: Number(req.body.total_depense) || 0,
+    };
+
+    const { type, config } = carteTypeService.getTypeConfig(commercant);
+    const champs = carteTypeService.displayFields({ type, config, carte, commercant });
+
+    const couleurFond = couleurFondCarte(commercant);
+    const couleurTexte = couleurTexteLisible(
+      couleurFond,
+      commercant.carte_text_color,
+      commercant.carte_text_color_auto !== false
+    );
+
+    return res.json({
+      success: true,
+      data: {
+        ...champs,
+        visites_label: 'VISITES',
+        visites_valeur: String(carte.visites),
+        logo_texte: commercant.nom_enseigne,
+        code_barre_texte: 'Scannez pour cumuler des points',
+        couleur_fond: couleurFond,
+        couleur_texte: couleurTexte,
+      },
+    });
+  } catch (error) {
+    console.error('[wallet] apercu-champs:', error.message);
+    return res.status(400).json({ success: false, error: 'Aperçu indisponible' });
+  }
+});
+
 module.exports = router;
