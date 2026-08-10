@@ -57,13 +57,24 @@ export default function ParametresPage() {
       setCodePostal(commercant.code_postal || '');
       setEmail(commercant.email || '');
 
-      // Load premium card design if exists
+      // Design enregistré
       if ((commercant as any).card_design) {
         try {
           const parsed = JSON.parse((commercant as any).card_design);
-          setCardDesign({ ...DEFAULT_CARD_DESIGN, ...parsed });
+          const design = { ...DEFAULT_CARD_DESIGN, ...parsed };
+          // Reprise des comptes créés avant l'existence du champ « couleur de
+          // la carte » : leur couleur enregistrée était en fait l'overlay de
+          // l'aperçu, noir par défaut. Un fond noir n'a jamais été un choix du
+          // commerçant, on repart donc de la couleur proposée d'office.
+          if (!parsed.couleur_carte) {
+            const enregistree = (commercant as any).carte_couleur_primaire;
+            design.couleur_carte = (enregistree && enregistree.toLowerCase() !== '#000000')
+              ? enregistree
+              : DEFAULT_CARD_DESIGN.couleur_carte;
+          }
+          setCardDesign(design);
         } catch {
-          // Keep defaults
+          // Design illisible : on garde les valeurs par défaut
         }
       }
 
@@ -162,6 +173,11 @@ export default function ParametresPage() {
       await commercantApi.update({
         card_design: JSON.stringify(cardDesign),
         carte_logo_url: cardDesign.logo_url || undefined,
+        carte_couleur_primaire: cardDesign.couleur_carte,
+        carte_couleur_secondaire: cardDesign.couleur_carte,
+        carte_background_image_url: cardDesign.background_image_url || '',
+        carte_text_color: cardDesign.text_color,
+        carte_text_color_auto: cardDesign.text_color_auto,
         carte_programme_nom: cardData.programmeNom,
         carte_recompense_description: cardData.recompense,
         points_recompense: cardData.tamponsPalier,
@@ -176,6 +192,14 @@ export default function ParametresPage() {
     await commercantApi.update({
       card_design: JSON.stringify(cardDesign),
       carte_logo_url: cardDesign.logo_url || undefined,
+      // Sans ces trois lignes, modifier son design depuis les Paramètres ne
+      // changeait rien à la carte du client : seul le JSON card_design était
+      // enregistré, et ni Apple ni Google ne le lisent.
+      carte_couleur_primaire: cardDesign.couleur_carte,
+      carte_couleur_secondaire: cardDesign.couleur_carte,
+      carte_background_image_url: cardDesign.background_image_url || '',
+      carte_text_color: cardDesign.text_color,
+      carte_text_color_auto: cardDesign.text_color_auto,
       carte_programme_nom: cardData.programmeNom,
       carte_recompense_description: cardData.recompense,
       points_recompense: cardData.tamponsPalier,

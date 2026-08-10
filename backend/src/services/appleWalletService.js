@@ -353,9 +353,9 @@ async function updatePoints(serialNumber, newPoints) {
  */
 
 // ─── Images personnalisées du commerçant ──────────────────────────────────────
-// Le pass Apple embarque ses images : le logo et l'image de fond (strip) doivent
-// être téléchargés et convertis en PNG aux dimensions attendues par Apple.
-// Sans ça, toutes les cartes affichent le logo générique du template.
+// Le pass Apple embarque ses images : le logo du commerçant doit être
+// téléchargé et converti en PNG aux dimensions attendues par Apple, dans les
+// trois résolutions. Sans ça, toutes les cartes affichent le logo générique.
 
 const CACHE_IMAGES = new Map();
 const CACHE_TTL_MS = 10 * 60 * 1000;
@@ -395,12 +395,13 @@ async function preparerImagesCommercant(tmpDir, commercant) {
     return;
   }
 
-  // Les deux images sont récupérées en parallèle : le pass ne doit jamais
-  // attendre deux téléchargements l'un après l'autre.
-  const [logoBuffer, fondBufferParallele] = await Promise.all([
-    telechargerImage(commercant.carte_logo_url),
-    telechargerImage(commercant.carte_background_image_url),
-  ]);
+  // Seul le logo est repris. L'image de fond n'est PAS posée sur le pass :
+  // Apple ne sait afficher qu'un bandeau (strip) de 375×123 en haut de la
+  // carte, ce qui ne ressemble pas à l'image plein cadre montrée dans
+  // l'éditeur. Plutôt que de livrer au client une carte différente de celle
+  // dessinée par le commerçant, l'image de fond reste réservée à Google
+  // Wallet, et le tableau de bord le dit explicitement.
+  const logoBuffer = await telechargerImage(commercant.carte_logo_url);
 
   if (logoBuffer) {
     try {
@@ -431,52 +432,11 @@ async function preparerImagesCommercant(tmpDir, commercant) {
     console.error(`[AppleWallet] Logo configuré mais inaccessible : ${commercant.carte_logo_url}`);
   }
 
-  // Image de fond → bandeau "strip" du storeCard
-  const fondBuffer = fondBufferParallele;
-  if (fondBuffer) {
-    try {
-      await sharp(fondBuffer).resize(375, 123, { fit: 'cover' })
-        .png().toFile(path.join(tmpDir, 'strip.png'));
-      await sharp(fondBuffer).resize(750, 246, { fit: 'cover' })
-        .png().toFile(path.join(tmpDir, 'strip@2x.png'));
-      await sharp(fondBuffer).resize(1125, 369, { fit: 'cover' })
-        .png().toFile(path.join(tmpDir, 'strip@3x.png'));
-    } catch (err) {
-      console.error('[AppleWallet] Conversion de l\'image de fond échouée:', err.message);
-    }
-  }
 }
 
-/**
- * Convertit une couleur au format attendu par Apple.
- *
- * PassKit n'accepte que « rgb(r, g, b) ». Une valeur hexadécimale comme
- * « #16a34a » rend le pass invalide : iOS le rejette sans explication, et
- * Safari affiche « ne peut pas télécharger ce fichier ». Le tableau de bord
- * produit des couleurs en hexadécimal — il faut donc les traduire ici.
- */
-function couleurApple(valeur, defaut = 'rgb(99, 102, 241)') {
-  if (!valeur || typeof valeur !== 'string') return defaut;
-  const texte = valeur.trim();
-
-  // Déjà au bon format
-  if (/^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(texte)) return texte;
-
-  // Hexadécimal, en 3 ou 6 caractères
-  const hex = texte.replace('#', '');
-  const complet = hex.length === 3
-    ? hex.split('').map(c => c + c).join('')
-    : hex;
-
-  if (/^[0-9a-f]{6}$/i.test(complet)) {
-    const r = parseInt(complet.slice(0, 2), 16);
-    const v = parseInt(complet.slice(2, 4), 16);
-    const b = parseInt(complet.slice(4, 6), 16);
-    return `rgb(${r}, ${v}, ${b})`;
-  }
-
-  return defaut;
-}
+// La conversion des couleurs vit dans couleurCarteService : le tableau de bord,
+// Apple et Google doivent appliquer exactement la même règle.
+const { versRgbApple, couleurTexteLisible, couleurFondCarte } = require('./couleurCarteService');
 
 async function generatePkpassBuffer(carte, commercant) {
   if (!isConfigured()) return null;
@@ -552,14 +512,25 @@ async function generatePkpassBuffer(carte, commercant) {
       // Non bloquant
     }
 
+    // La couleur de fond est celle que le commerçant a choisie dans son
+    // tableau de bord. La couleur du texte en découle : Apple n'ajuste rien
+    // tout seul, un texte sombre sur fond sombre reste illisible sur la carte
+    // du client sans qu'aucune erreur ne soit levée.
+    const couleurFond = couleurFondCarte(commercant);
+    const couleurTexte = couleurTexteLisible(
+      couleurFond,
+      commercant.carte_text_color,
+      commercant.carte_text_color_auto !== false
+    );
+
     const passData = JSON.parse(
       JSON.stringify(template)
         .replace(/\{\{SERIAL_NUMBER\}\}/g, serialNumber)
         .replace(/\{\{TEAM_IDENTIFIER\}\}/g, APPLE_TEAM_ID)
         .replace(/\{\{ORGANIZATION_NAME\}\}/g, commercant.nom_enseigne || 'Mon Commerce')
-        .replace(/\{\{BACKGROUND_COLOR\}\}/g, couleurApple(commercant.carte_couleur_primaire, 'rgb(99, 102, 241)'))
-        .replace(/\{\{FOREGROUND_COLOR\}\}/g, couleurApple(commercant.carte_couleur_secondaire, 'rgb(255, 255, 255)'))
-        .replace(/\{\{LABEL_COLOR\}\}/g, couleurApple(commercant.carte_couleur_secondaire, 'rgb(255, 255, 255)'))
+        .replace(/\{\{BACKGROUND_COLOR\}\}/g, versRgbApple(couleurFond))
+        .replace(/\{\{FOREGROUND_COLOR\}\}/g, versRgbApple(couleurTexte, 'rgb(255, 255, 255)'))
+        .replace(/\{\{LABEL_COLOR\}\}/g, versRgbApple(couleurTexte, 'rgb(255, 255, 255)'))
         .replace(/\{\{POINTS\}\}/g, String(carte.points || 0))
         .replace(/\{\{POINTS_REWARD\}\}/g, String(commercant.points_recompense || 10))
         .replace(/\{\{VISITS\}\}/g, String(carte.visites || 0))
@@ -694,7 +665,7 @@ async function generatePkpassBuffer(carte, commercant) {
 
       // Le zip doit contenir EXACTEMENT les fichiers listés dans le manifest,
       // sinon Apple rejette le pass. On repart donc du contenu réel du dossier
-      // (il inclut les images personnalisées du commerçant : logo, strip).
+      // (il inclut le logo personnalisé du commerçant).
       const fichiersReels = fs.readdirSync(tmpDir)
         .filter(f => f !== 'manifest.json' && f !== 'signature');
       const orderedFiles = ['pass.json', ...fichiersReels.filter(f => f !== 'pass.json'), 'manifest.json', 'signature'];

@@ -74,8 +74,11 @@ export default function SetupCardPage() {
     try {
       await walletApi.setup({
         programme_nom: cardData.programmeNom.trim(),
-        couleur_primaire: cardDesign.overlay_color,
-        couleur_secondaire: cardDesign.overlay_gradient_color2 || cardDesign.overlay_color,
+        // La couleur de la carte, et rien d'autre. On envoyait auparavant
+        // l'overlay de l'aperçu — un voile noir par défaut — qui devenait la
+        // couleur de fond du pass : tous les clients recevaient une carte noire.
+        couleur_primaire: cardDesign.couleur_carte,
+        couleur_secondaire: cardDesign.couleur_carte,
         logo_url: cardDesign.logo_url || undefined,
         points_recompense: cardData.tamponsPalier, // palier = points requis
         recompense_description: cardData.recompense.trim(),
