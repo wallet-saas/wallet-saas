@@ -388,8 +388,11 @@ async function preparerImagesCommercant(tmpDir, commercant) {
   let sharp;
   try {
     sharp = require('sharp');
-  } catch {
-    return; // sans sharp, on conserve les images du template
+  } catch (err) {
+    // Sans sharp on garde les images du gabarit — mais en silence, le commerçant
+    // croit que son logo n'est pas pris en compte alors que c'est l'hébergeur.
+    console.error('[AppleWallet] sharp indisponible — logo du gabarit conservé :', err.message);
+    return;
   }
 
   // Les deux images sont récupérées en parallèle : le pass ne doit jamais
@@ -401,18 +404,31 @@ async function preparerImagesCommercant(tmpDir, commercant) {
 
   if (logoBuffer) {
     try {
+      // Les trois résolutions doivent être écrites ensemble. iOS choisit celle
+      // qui correspond à l'écran : sur tout iPhone récent (Pro, Plus, Max) c'est
+      // @3x. Ne remplacer que logo.png et logo@2x.png laisse le logo@3x du
+      // gabarit dans le zip — et le commerçant voit le logo générique Stamply
+      // sur son iPhone alors que son logo a bien été téléchargé et converti.
       await sharp(logoBuffer).resize(160, 50, { fit: 'inside', withoutEnlargement: false })
         .png().toFile(path.join(tmpDir, 'logo.png'));
       await sharp(logoBuffer).resize(320, 100, { fit: 'inside', withoutEnlargement: false })
         .png().toFile(path.join(tmpDir, 'logo@2x.png'));
+      await sharp(logoBuffer).resize(480, 150, { fit: 'inside', withoutEnlargement: false })
+        .png().toFile(path.join(tmpDir, 'logo@3x.png'));
       // L'icône (notifications, écran verrouillé) reprend le logo
       await sharp(logoBuffer).resize(29, 29, { fit: 'cover' })
         .png().toFile(path.join(tmpDir, 'icon.png'));
       await sharp(logoBuffer).resize(58, 58, { fit: 'cover' })
         .png().toFile(path.join(tmpDir, 'icon@2x.png'));
+      await sharp(logoBuffer).resize(87, 87, { fit: 'cover' })
+        .png().toFile(path.join(tmpDir, 'icon@3x.png'));
     } catch (err) {
       console.error('[AppleWallet] Conversion du logo échouée:', err.message);
     }
+  } else if (commercant.carte_logo_url) {
+    // Le logo est configuré mais n'a pas pu être récupéré : sans cette trace,
+    // le symptôme (« mon logo n'apparaît pas ») n'a aucune explication.
+    console.error(`[AppleWallet] Logo configuré mais inaccessible : ${commercant.carte_logo_url}`);
   }
 
   // Image de fond → bandeau "strip" du storeCard
@@ -423,6 +439,8 @@ async function preparerImagesCommercant(tmpDir, commercant) {
         .png().toFile(path.join(tmpDir, 'strip.png'));
       await sharp(fondBuffer).resize(750, 246, { fit: 'cover' })
         .png().toFile(path.join(tmpDir, 'strip@2x.png'));
+      await sharp(fondBuffer).resize(1125, 369, { fit: 'cover' })
+        .png().toFile(path.join(tmpDir, 'strip@3x.png'));
     } catch (err) {
       console.error('[AppleWallet] Conversion de l\'image de fond échouée:', err.message);
     }
