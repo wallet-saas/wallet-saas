@@ -43,8 +43,12 @@ const scheduleReviewNotification = async (carteId, commercantId, points) => {
       .eq('id', carteId);
 
     // Planifier l'envoi (in-memory pour V1 — en prod: BullMQ/pg_cron)
-    setTimeout(async () => {
-      await sendReviewNotification(carteId, commercantId, commercant);
+    // Même précaution que dans avisService : un rejet non rattrapé dans un
+    // setTimeout arrête le processus Node et coupe le service pour tout le monde.
+    setTimeout(() => {
+      sendReviewNotification(carteId, commercantId, commercant).catch(err => {
+        console.error(`[AUTO-AVIS] Envoi différé échoué pour la carte ${carteId} :`, err.message);
+      });
     }, delaiMinutes * 60 * 1000);
 
     console.log(`[AUTO-AVIS] Notification programmée dans ${delaiMinutes}min pour carte ${carteId}`);

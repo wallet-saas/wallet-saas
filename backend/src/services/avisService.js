@@ -99,7 +99,14 @@ async function sendReviewRequest(carteId, delaiMinutes) {
   if (delai > 0) {
     // Envoi différé (in-memory — pour prod: utiliser une file de tâches BullMQ/pg_cron)
     console.log(`[AVIS] Demande d'avis programmée dans ${delai} minute(s) pour carte ${carteId}`);
-    setTimeout(doSend, delai * 60 * 1000);
+    // L'erreur doit être rattrapée ICI : personne n'attend cette promesse, et
+    // un rejet non géré arrête le processus Node. Une demande d'avis qui échoue
+    // ne doit coûter que cette demande d'avis.
+    setTimeout(() => {
+      doSend().catch(err => {
+        console.error(`[AVIS] Envoi différé échoué pour la carte ${carteId} :`, err.message);
+      });
+    }, delai * 60 * 1000);
     return { success: true, scheduled: true, delaiMinutes: delai };
   }
 

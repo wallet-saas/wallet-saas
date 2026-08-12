@@ -86,6 +86,10 @@ ensureColumns().then(() => {
   detectExistingColumns();
   // Re-detect every 60 seconds in case columns are added externally
   setInterval(detectExistingColumns, 60000);
+}).catch(err => {
+  // Cette détection tourne au chargement du module, hors de toute requête :
+  // un rejet non rattrapé empêcherait le serveur de démarrer.
+  console.error('[commercantsController] Détection des colonnes indisponible:', err.message);
 });
 
 function filterExisting(payload) {

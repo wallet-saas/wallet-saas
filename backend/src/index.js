@@ -134,6 +134,25 @@ app.use((err, req, res, next) => {
   });
 });
 
+// Filet de sécurité : une tâche de fond ne doit jamais couper le service.
+//
+// Depuis Node 15, une promesse rejetée sans gestionnaire arrête le processus
+// (code 1). Nos envois différés — demande d'avis, notification programmée —
+// sont lancés par setTimeout, hors de toute requête HTTP : personne n'est là
+// pour rattraper leur erreur. Un simple incident réseau vers Supabase, une
+// heure après un scan, suffisait donc à faire tomber le backend pour TOUS les
+// commerçants, sur toutes les pages, sans rapport avec ce qu'ils faisaient.
+process.on('unhandledRejection', (raison) => {
+  console.error('[Serveur] Promesse rejetée sans gestionnaire — le service reste en ligne :', raison);
+});
+
+// Une exception vraiment non rattrapée laisse le processus dans un état
+// incertain : on la trace puis on rend la main à Render, qui redémarre proprement.
+process.on('uncaughtException', (err) => {
+  console.error('[Serveur] Exception non rattrapée, arrêt volontaire :', err);
+  process.exit(1);
+});
+
 // Démarrage du serveur
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Serveur Stamply démarré sur http://localhost:${PORT}`);
