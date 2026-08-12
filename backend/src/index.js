@@ -146,9 +146,22 @@ process.on('unhandledRejection', (raison) => {
   console.error('[Serveur] Promesse rejetée sans gestionnaire — le service reste en ligne :', raison);
 });
 
-// Une exception vraiment non rattrapée laisse le processus dans un état
-// incertain : on la trace puis on rend la main à Render, qui redémarre proprement.
+// Une exception non rattrapée n'est pas forcément fatale. Un incident réseau
+// vers Apple ou Google (TLS, connexion coupée, délai dépassé) survient hors de
+// toute requête et ne corrompt rien : arrêter le service pour tous les
+// commerçants serait une réaction disproportionnée. On ne rend la main à Render
+// que pour une erreur de programmation, où l'état du processus est incertain.
+const ERREURS_RESEAU = new Set([
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN',
+  'ERR_HTTP2_STREAM_CANCEL', 'ERR_HTTP2_GOAWAY_SESSION', 'ERR_STREAM_PREMATURE_CLOSE',
+]);
+
 process.on('uncaughtException', (err) => {
+  if (ERREURS_RESEAU.has(err?.code)) {
+    console.error(`[Serveur] Incident réseau (${err.code}) — le service reste en ligne :`, err.message);
+    return;
+  }
   console.error('[Serveur] Exception non rattrapée, arrêt volontaire :', err);
   process.exit(1);
 });

@@ -218,8 +218,6 @@ async function notifyPush(serialNumber) {
     // (Apple permet d'utiliser le cert Pass Type ID pour les push)
     const signerCert = loadCert('APPLE_SIGNER_CERT_BASE64', 'signerCert.pem');
     const signerKey = loadCert('APPLE_SIGNER_KEY_BASE64', 'signerKey.pem');
-    const wwdr = loadCert('APPLE_WWDR_BASE64', 'wwdr.pem');
-
     if (!signerCert || !signerKey) {
       console.log(`[AppleWallet] ⚠️ Certificat signataire manquant — push non envoyé pour ${serialNumber}`);
       return;
@@ -227,10 +225,23 @@ async function notifyPush(serialNumber) {
 
     const http2 = require('http2');
 
+    // Ne JAMAIS passer l'option "ca" ici. Elle ne s'ajoute pas aux autorités de
+    // confiance de Node : elle les REMPLACE. Le serveur d'Apple présente un
+    // certificat signé par une autorité publique, pas par le WWDR — en forçant
+    // le WWDR, Node ne trouvait plus l'émetteur et la connexion échouait
+    // ("unable to get local issuer certificate"). Le WWDR sert à signer les
+    // passes, pas à valider le serveur APNS.
     const client = http2.connect('https://api.push.apple.com:443', {
-      ca: wwdr || undefined,
       key: signerKey,
       cert: signerCert,
+    });
+
+    // Une session http2 sans écouteur d'erreur fait remonter l'incident en
+    // exception non rattrapée, qui arrête le processus. L'écouteur sur la
+    // requête ne suffit pas : la panne TLS est émise par la session, pas par
+    // la requête. C'est ce qui coupait le backend à chaque push en échec.
+    client.on('error', (err) => {
+      console.error('[AppleWallet] ❌ Connexion APNS impossible:', err.message);
     });
 
     const payload = JSON.stringify({
@@ -294,8 +305,6 @@ async function updatePoints(serialNumber, newPoints) {
     // (Apple permet d'utiliser le cert Pass Type ID pour les push)
     const signerCert = loadCert('APPLE_SIGNER_CERT_BASE64', 'signerCert.pem');
     const signerKey = loadCert('APPLE_SIGNER_KEY_BASE64', 'signerKey.pem');
-    const wwdr = loadCert('APPLE_WWDR_BASE64', 'wwdr.pem');
-
     if (!signerCert || !signerKey) {
       console.log(`[AppleWallet] ⚠️ Certificat signataire manquant — push non envoyé pour ${serialNumber}`);
       return;
@@ -303,10 +312,23 @@ async function updatePoints(serialNumber, newPoints) {
 
     const http2 = require('http2');
 
+    // Ne JAMAIS passer l'option "ca" ici. Elle ne s'ajoute pas aux autorités de
+    // confiance de Node : elle les REMPLACE. Le serveur d'Apple présente un
+    // certificat signé par une autorité publique, pas par le WWDR — en forçant
+    // le WWDR, Node ne trouvait plus l'émetteur et la connexion échouait
+    // ("unable to get local issuer certificate"). Le WWDR sert à signer les
+    // passes, pas à valider le serveur APNS.
     const client = http2.connect('https://api.push.apple.com:443', {
-      ca: wwdr || undefined,
       key: signerKey,
       cert: signerCert,
+    });
+
+    // Une session http2 sans écouteur d'erreur fait remonter l'incident en
+    // exception non rattrapée, qui arrête le processus. L'écouteur sur la
+    // requête ne suffit pas : la panne TLS est émise par la session, pas par
+    // la requête. C'est ce qui coupait le backend à chaque push en échec.
+    client.on('error', (err) => {
+      console.error('[AppleWallet] ❌ Connexion APNS impossible:', err.message);
     });
 
     const payload = JSON.stringify({
