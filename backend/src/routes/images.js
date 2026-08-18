@@ -19,6 +19,21 @@ const upload = multer({
 });
 
 const BUCKET = 'card-assets';
+const TAILLE_MAX = 5 * 1024 * 1024;
+
+/**
+ * Identifie le format d'une image par sa signature binaire, pas par son nom
+ * ni par ce que le navigateur annonce. Renvoie null si ce n'est pas une image
+ * que nous acceptons.
+ */
+function formatReel(buffer) {
+  if (!buffer || buffer.length < 12) return null;
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg';
+  if (buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buffer.subarray(0, 4).toString('ascii') === 'RIFF'
+      && buffer.subarray(8, 12).toString('ascii') === 'WEBP') return 'image/webp';
+  return null;
+}
 
 /**
  * POST /api/images/upload
@@ -39,16 +54,33 @@ router.post('/upload', authMiddleware, upload.single('file'), async (req, res) =
     let fileMimeType;
     
     if (req.file) {
-      // Multipart upload
+      // Le filtre de multer se fie au type annoncé par le navigateur. On
+      // revérifie sur le contenu : un fichier peut s'annoncer image/png et
+      // contenir tout autre chose, et ce dépôt est public en lecture.
       fileBuffer = req.file.buffer;
-      fileMimeType = req.file.mimetype;
+      fileMimeType = formatReel(fileBuffer);
+      if (!fileMimeType) {
+        return res.status(400).json({ success: false, error: 'Format non supporté (JPG, PNG ou WebP).' });
+      }
     } else if (req.body.image) {
-      // Base64 upload from frontend
+      // Envoi en base64 depuis le tableau de bord.
+      //
+      // Ce chemin contournait tout : ni la limite de 5 Mo, ni le contrôle du
+      // format appliqués à l'envoi classique. Le type était déduit du nom de
+      // fichier fourni par le navigateur — donc de ce que l'expéditeur voulait
+      // bien déclarer. On applique ici les mêmes règles, et on décide du format
+      // en lisant les premiers octets du fichier plutôt qu'en croyant son nom.
       const base64Data = req.body.image.replace(/^data:image\/\w+;base64,/, '');
       fileBuffer = Buffer.from(base64Data, 'base64');
-      const ext = req.body.filename ? req.body.filename.split('.').pop() : 'png';
-      const mimeMap = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
-      fileMimeType = mimeMap[ext.toLowerCase()] || 'image/png';
+
+      if (fileBuffer.length > TAILLE_MAX) {
+        return res.status(413).json({ success: false, error: 'Image trop lourde (5 Mo maximum).' });
+      }
+
+      fileMimeType = formatReel(fileBuffer);
+      if (!fileMimeType) {
+        return res.status(400).json({ success: false, error: 'Format non supporté (JPG, PNG ou WebP).' });
+      }
     } else {
       return res.status(400).json({ success: false, error: 'Aucun fichier fourni.' });
     }
