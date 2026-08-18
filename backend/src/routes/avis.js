@@ -1,4 +1,5 @@
 const express = require('express');
+const { formulairePublicRateLimiter } = require('../middleware/rateLimiter');
 const router = express.Router();
 const {
   requestAvis,
@@ -34,9 +35,9 @@ router.post('/send-response', authMiddleware, sendResponse);
 // --- Routes publiques (client) ---
 
 /** GET /api/avis/collecte/:commercantId — Formulaire d'avis public par commerçant */
-router.get('/collecte/:commercantId', getCollecteForm);
+router.get('/collecte/:commercantId', formulairePublicRateLimiter, getCollecteForm);
 
 /** POST /api/avis/submit-collecte — Soumission d'un avis via le formulaire de collecte */
-router.post('/submit-collecte', submitCollecte);
+router.post('/submit-collecte', formulairePublicRateLimiter, submitCollecte);
 
 module.exports = router;

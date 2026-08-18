@@ -200,6 +200,40 @@ const sendResponse = async (req, res) => {
 // Formulaire d'avis simple par commerçant (pas besoin de carte)
 // Le client donne une note + commentaire optionnel
 // ---------------------------------------------------------------------------
+// ─── Échappement des données affichées dans la page ─────────────────────────
+// Le nom de l'enseigne et sa couleur viennent de la base : c'est le commerçant
+// qui les saisit. Injectés bruts dans du HTML, du CSS et surtout dans la balise
+// <script> de la page, ils permettaient de faire exécuter n'importe quel code
+// chez le client qui note sa visite. Chaque valeur est donc filtrée selon
+// l'endroit où elle atterrit.
+
+// Texte affiché dans la page.
+function echapperHtml(valeur) {
+  return String(valeur ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// Valeur insérée dans une feuille de style : on n'accepte qu'une couleur.
+function couleurSure(valeur, repli = '#6366f1') {
+  return /^#[0-9a-fA-F]{3,8}$/.test(String(valeur || '')) ? valeur : repli;
+}
+
+// Valeur insérée dans le JavaScript de la page : on passe par du JSON, seule
+// écriture qui neutralise les guillemets et les fins de balise.
+function versJs(valeur) {
+  return JSON.stringify(String(valeur ?? '')).replace(/</g, '\\u003c');
+}
+
+// Lien cliquable : uniquement http(s), pour interdire les liens « javascript: ».
+function lienSur(valeur) {
+  const brut = String(valeur || '').trim();
+  return /^https?:\/\//i.test(brut) ? brut : '';
+}
+
 const getCollecteForm = async (req, res) => {
   try {
     const { commercantId } = req.params;
@@ -214,10 +248,10 @@ const getCollecteForm = async (req, res) => {
       return res.status(404).send('<h1>Commerce introuvable</h1>');
     }
 
-    const nom = commercant.nom_enseigne || 'notre commerce';
-    const color = commercant.carte_couleur_primaire || '#6366f1';
-    const googleUrl = commercant.google_place_url || '';
-    const seuilEtoiles = commercant.auto_review_seuil_etoiles || 4;
+    const nom = echapperHtml(commercant.nom_enseigne || 'notre commerce');
+    const color = couleurSure(commercant.carte_couleur_primaire);
+    const googleUrl = lienSur(commercant.google_place_url);
+    const seuilEtoiles = Number(commercant.auto_review_seuil_etoiles) || 4;
     const submitUrl = '/api/avis/submit-collecte';
 
     res.send(`<!DOCTYPE html>
@@ -291,8 +325,8 @@ const getCollecteForm = async (req, res) => {
 </div>
 <script>
   let selectedNote = 0;
-  const commercantId = '${commercantId}';
-  const googleUrl = '${googleUrl}';
+  const commercantId = ${versJs(commercantId)};
+  const googleUrl = ${versJs(googleUrl)};
   const seuilEtoiles = ${seuilEtoiles};
 
   document.querySelectorAll('.star').forEach(star => {
