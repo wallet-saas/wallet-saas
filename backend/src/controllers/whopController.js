@@ -11,15 +11,19 @@ async function webhookHandler(req, res) {
     const signature = req.headers['x-whop-signature'];
     const rawBody = req.rawBody || JSON.stringify(req.body);
 
-    // Webhook secret verification
-    if (whopService.WHOP_WEBHOOK_SECRET && signature) {
-      const isValid = whopService.verifyWebhook(rawBody, signature);
-      if (!isValid) {
-        console.warn('[Whop webhook] Signature invalide');
-        return res.status(401).json({ success: false, error: 'Signature invalide' });
-      }
-    } else {
-      console.warn('[Whop webhook] ⚠️  Pas de WHOP_WEBHOOK_SECRET — signature non vérifiée');
+    // La signature est exigée, sans exception.
+    //
+    // Avant, la vérification était sautée dès que l'en-tête manquait : il
+    // suffisait de ne pas l'envoyer pour faire passer un faux « abonnement
+    // activé » et utiliser Stamply sans payer. C'est ce webhook qui décide
+    // qui a le droit d'encaisser avec nos cartes — il ne se croit plus sur parole.
+    if (!whopService.WHOP_WEBHOOK_SECRET) {
+      console.error('[Whop webhook] WHOP_WEBHOOK_SECRET absent — événement refusé.');
+      return res.status(503).json({ success: false, error: 'Webhook non configuré.' });
+    }
+    if (!signature || !whopService.verifyWebhook(rawBody, signature)) {
+      console.warn('[Whop webhook] Signature absente ou invalide — événement refusé.');
+      return res.status(401).json({ success: false, error: 'Signature invalide' });
     }
 
     const event = req.body;
