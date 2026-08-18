@@ -7,6 +7,14 @@ require('dotenv').config();
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Render place un proxy devant le service : sans cette ligne, toutes les
+// requêtes semblent venir de la même adresse et nos limites de débit
+// comptaient la planète entière comme un seul visiteur — cinq tentatives de
+// connexion par minute pour l'ensemble des commerçants. On ne fait confiance
+// qu'au premier maillon (celui de Render), pas à un en-tête envoyé par
+// n'importe qui.
+app.set('trust proxy', 1);
+
 // ─── Whop webhook (MUST be before express.json to receive raw body) ───────────
 const whopWebhookRoutes = require('./routes/whop');
 app.use('/api/webhooks', whopWebhookRoutes);
@@ -16,7 +24,8 @@ const corsOptions = {
   origin: process.env.CORS_ORIGIN
     ? process.env.CORS_ORIGIN.split(',').map(s => s.trim())
     : process.env.NODE_ENV === 'production'
-      ? ['https://stamply-gamma.vercel.app', 'https://stamply.vercel.app']  // défaut prod
+      ? ['https://stamply-gamma.vercel.app', 'https://stamply.vercel.app',
+         'https://stamply.fr', 'https://www.stamply.fr']  // défaut prod
       : '*', // en dev on autorise tout
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
@@ -39,8 +48,23 @@ app.use(helmet({
 }));
 app.use(morgan('dev'));
 app.use(cors(corsOptions));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+
+// Plafond général : aucune route ne doit pouvoir être martelée sans limite,
+// y compris celles qu'on ajoutera demain sans y penser. Large exprès — un
+// commerce en plein service reste très en dessous.
+const { plafondGeneral } = require('./middleware/rateLimiter');
+app.use(plafondGeneral);
+
+// Filtre les messages d'erreur internes avant qu'ils ne sortent (voir le
+// fichier pour le détail). Doit être posé avant les routes.
+const { erreursSures } = require('./middleware/erreursSures');
+app.use(erreursSures);
+
+// Une carte de fidélité ou un formulaire client ne pèsent que quelques
+// kilo-octets : la limite par défaut d'Express suffit, on la fixe pour que
+// personne ne puisse saturer la mémoire du serveur avec un corps géant.
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // Routes
 const commercantsRoutes = require('./routes/commercants');
@@ -170,7 +194,7 @@ process.on('uncaughtException', (err) => {
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Serveur Stamply démarré sur http://localhost:${PORT}`);
   console.log(`📊 Environment: ${process.env.NODE_ENV || 'development'}`);
-  console.log(`🔗 Supabase URL: ${process.env.SUPABASE_URL}`);
+  console.log(`🔗 Supabase : ${process.env.SUPABASE_URL ? 'configuré' : 'NON CONFIGURÉ'}`);
 });
 
 

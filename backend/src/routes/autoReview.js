@@ -9,6 +9,7 @@
  */
 
 const express = require('express');
+const { formulairePublicRateLimiter } = require('../middleware/rateLimiter');
 const router = express.Router();
 const { supabase } = require('../config/supabase');
 const authMiddleware = require('../middleware/authMiddleware');
@@ -326,7 +327,22 @@ router.post('/trigger', authMiddleware, async (req, res) => {
 // POST /api/auto-review/send
 // Envoyer les notifications planifiées (appelé par un cron)
 // ============================================
-router.post('/send', async (req, res) => {
+// Déclenchement de l'envoi des demandes d'avis en attente, pour TOUS les
+// commerçants. C'est une tâche de fond appelée par le cron Render, pas une
+// route publique : sans le secret, n'importe qui pouvait la déclencher en
+// boucle et faire partir des notifications à tous nos clients.
+function secretCron(req, res, next) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) {
+    return res.status(503).json({ success: false, error: 'Tâche planifiée non configurée.' });
+  }
+  if (req.headers['x-cron-secret'] !== secret) {
+    return res.status(401).json({ success: false, error: 'Secret cron invalide.' });
+  }
+  next();
+}
+
+router.post('/send', secretCron, async (req, res) => {
   try {
     // Récupérer toutes les notifications pending dont le délai est passé
     const { data: pending, error } = await supabase
@@ -402,7 +418,7 @@ router.post('/send', async (req, res) => {
 // POST /api/auto-review/mark-opened
 // Marquer une notification comme ouverte
 // ============================================
-router.post('/mark-opened', async (req, res) => {
+router.post('/mark-opened', formulairePublicRateLimiter, async (req, res) => {
   try {
     const { notification_id } = req.body;
 
@@ -425,7 +441,7 @@ router.post('/mark-opened', async (req, res) => {
 // POST /api/auto-review/mark-completed
 // Marquer une notification comme terminée (après avis donné)
 // ============================================
-router.post('/mark-completed', async (req, res) => {
+router.post('/mark-completed', formulairePublicRateLimiter, async (req, res) => {
   try {
     const { notification_id, avis_id, feedback_interne } = req.body;
 

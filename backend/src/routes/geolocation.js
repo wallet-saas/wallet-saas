@@ -1,4 +1,5 @@
 const express = require('express');
+const { formulairePublicRateLimiter } = require('../middleware/rateLimiter');
 const router = express.Router();
 const {
   triggerNotification,
@@ -18,6 +19,6 @@ router.get('/stats', authMiddleware, getStats);
  * Appelé par une app mobile companion ou une PWA avec accès géolocalisation.
  * Le device envoie sa position → le serveur décide si notif à envoyer.
  */
-router.post('/device-location', reportDeviceLocation);
+router.post('/device-location', formulairePublicRateLimiter, reportDeviceLocation);
 
 module.exports = router;

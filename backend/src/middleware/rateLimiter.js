@@ -54,6 +54,29 @@ const scanRateLimiter = createRateLimiter(30, 60 * 1000, 'Trop de scans. Réessa
 // Rate limiter pour les notifications (5 envois par minute)
 const notificationRateLimiter = createRateLimiter(5, 60 * 1000, 'Trop de notifications. Réessayez dans 1 minute.');
 
+// Filet général posé sur toute l'API : 300 requêtes par minute et par adresse.
+// Un commerçant en plein rush reste très en dessous ; un script qui martèle
+// une route se fait couper, y compris sur les routes ajoutées plus tard.
+const plafondGeneral = createRateLimiter(
+  300, 60 * 1000,
+  'Trop de requêtes. Patientez quelques secondes.'
+);
+
+// Création d'une carte client : c'est la route la plus coûteuse du service
+// (signature Apple, appel Google). 10 par minute et par adresse suffisent
+// largement à une file d'attente au comptoir.
+const creationCarteRateLimiter = createRateLimiter(
+  10, 60 * 1000,
+  'Trop de demandes de carte. Réessayez dans une minute.'
+);
+
+// Formulaires ouverts aux clients (avis, informations personnelles) : sans
+// limite, on peut les remplir en boucle et polluer les statistiques.
+const formulairePublicRateLimiter = createRateLimiter(
+  20, 60 * 1000,
+  'Trop de tentatives. Réessayez dans une minute.'
+);
+
 // Nettoyage périodique des entrées expirées (toutes les 5 minutes)
 setInterval(() => {
   const now = Date.now();
@@ -69,5 +92,8 @@ module.exports = {
   registerRateLimiter,
   scanRateLimiter,
   notificationRateLimiter,
+  plafondGeneral,
+  creationCarteRateLimiter,
+  formulairePublicRateLimiter,
   createRateLimiter,
 };
