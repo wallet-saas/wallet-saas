@@ -105,19 +105,27 @@ function filterExisting(payload) {
   return filtered;
 }
 
+// Colonnes qui ne doivent jamais quitter le serveur, quelle que soit la route.
+// Le hash bcrypt d'un mot de passe se casse hors ligne : il ne se publie pas.
+const COLONNES_SENSIBLES = new Set(['password', 'mot_de_passe', 'password_hash', 'code_equipe']);
+
 function buildSelectList() {
   if (!existingColumns) {
     // Fallback: use a safe subset of known columns
     return 'id, email, nom_enseigne, telephone, adresse, ville, code_postal, template_metier, template_type, module_fidelite, module_avis_google, module_geolocalisation, module_menu_jour, module_offres_flash, abonnement_statut, wallet_class_configured, carte_programme_nom, carte_recompense_description, carte_couleur_primaire, carte_couleur_secondaire, carte_logo_url, points_recompense, points_par_visite, delai_notif_avis_minutes, rayon_geoloc_metres, latitude, longitude, google_place_url, qr_code_install_url, created_at';
   }
-  // Build select list from existing columns
-  const cols = Array.from(existingColumns).join(', ');
+  // Build select list from existing columns, moins les colonnes sensibles.
+  // Sans ce filtre, le hash du mot de passe sortait de l'API : la liste est
+  // construite depuis un select('*'), donc elle contient TOUT ce qu'a la table.
+  const cols = Array.from(existingColumns).filter(c => !COLONNES_SENSIBLES.has(c)).join(', ');
   return cols;
 }
 
 // ─── Controllers ──────────────────────────────────────────────────────────────
 
-// GET - Récupérer tous les commerçants (sans les mots de passe)
+// GET - Récupérer tous les commerçants
+// Réservé à la console d'administration : cette liste contient les emails,
+// téléphones et adresses de tous nos clients. Elle était publique.
 exports.getAllCommercants = async (req, res) => {
   try {
     const { data, error } = await supabase
@@ -138,6 +146,14 @@ exports.getAllCommercants = async (req, res) => {
 exports.getCommercantById = async (req, res) => {
   try {
     const { id } = req.params;
+
+    // Un commerçant ne consulte que sa propre fiche. Sans ce contrôle,
+    // il suffisait de connaître un identifiant pour lire les coordonnées
+    // et les paramètres de n'importe quel autre commerce.
+    if (req.commercant?.id !== id) {
+      return res.status(403).json({ success: false, error: 'Accès refusé.' });
+    }
+
     const selectList = buildSelectList();
     const { data, error } = await supabase
       .from('commercants')

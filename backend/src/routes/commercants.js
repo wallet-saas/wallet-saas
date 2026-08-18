@@ -5,11 +5,16 @@ const searchController = require('../controllers/commercantsSearchController');
 const authMiddleware = require('../middleware/authMiddleware');
 const { requireCommercant } = authMiddleware;
 const { supabase } = require('../config/supabase');
+const { formulairePublicRateLimiter } = require('../middleware/rateLimiter');
 
-// Public — recherche et listing (AVANT /:id pour éviter le wildcard)
+// Public — recherche seulement. Elle ne renvoie que le nom, la couleur et le
+// programme : rien qui identifie une personne.
 router.get('/search', searchController.search);
 router.get('/categories', searchController.categories);
-router.get('/', commercantsController.getAllCommercants);
+
+// La liste complète des commerçants (emails, téléphones, adresses) était
+// ouverte à tout le monde. Elle passe derrière l'authentification.
+router.get('/', authMiddleware, commercantsController.getAllCommercants);
 router.post('/', commercantsController.createCommercant);
 
 // Protected — must be before /:id to avoid wildcard match
@@ -88,7 +93,7 @@ router.post('/change-carte-type', authMiddleware, requireCommercant, async (req,
 
 // POST /api/commercants/save-client-info
 // Sauvegarde les infos client saisies sur la page d'installation
-router.post('/save-client-info', async (req, res) => {
+router.post('/save-client-info', formulairePublicRateLimiter, async (req, res) => {
   try {
     const { commercantId, serial_number, nom, email, telephone, date_naissance, consentement_email, consentement_sms } = req.body;
     if (!commercantId || !serial_number) {
@@ -145,7 +150,8 @@ router.post('/save-client-info', async (req, res) => {
   }
 });
 
-// Public by ID
-router.get('/:id', commercantsController.getCommercantById);
+// Fiche d'un commerçant — authentifiée, et limitée à sa propre fiche
+// (le contrôle est fait dans le contrôleur).
+router.get('/:id', authMiddleware, commercantsController.getCommercantById);
 
 module.exports = router;
