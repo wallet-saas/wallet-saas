@@ -10,18 +10,26 @@ const router = express.Router();
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const { supabase } = require('../config/supabase');
+const { createRateLimiter } = require('../middleware/rateLimiter');
+
+// 5 tentatives par quart d'heure : sans cela, un seul mot de passe protégeait
+// la console et rien n'empêchait de le chercher par essais successifs.
+const adminLoginRateLimiter = createRateLimiter(
+  5, 15 * 60 * 1000,
+  'Trop de tentatives de connexion. Réessayez dans 15 minutes.'
+);
 
 // ─── Config ────────────────────────────────────────────────────────────────────
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@stamply.fr';
-// ⚠️ Le hash par défaut ci-dessous correspond à un mot de passe présent dans le
-// dépôt : n'importe qui lisant le code peut donc se connecter à la console
-// d'administration. Il FAUT définir ADMIN_PASSWORD_HASH sur Render.
-const HASH_PAR_DEFAUT = '$2b$10$Y7HlJC62gdlhVD16LlqaB.kD8n/Npo.fODEZtNWJ10OeJXyKwpWvC';
-const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || HASH_PAR_DEFAUT;
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
+const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH;
 
-if (!process.env.ADMIN_PASSWORD_HASH) {
-  console.warn('[Admin] ⚠️  SÉCURITÉ : ADMIN_PASSWORD_HASH n\'est pas défini. La console d\'administration accepte le mot de passe par défaut, qui figure dans le dépôt public. Définissez cette variable sur Render sans attendre.');
+// Il n'y a plus de mot de passe de repli. L'ancien hash était écrit dans le
+// dépôt : quiconque lisait le code entrait dans la console. Si les variables
+// ne sont pas définies sur Render, la console refuse tout le monde — un
+// back-office fermé vaut mieux qu'un back-office ouvert à tous.
+if (!ADMIN_EMAIL || !ADMIN_PASSWORD_HASH) {
+  console.warn("[Admin] ADMIN_EMAIL et/ou ADMIN_PASSWORD_HASH absents : la console d'administration est désactivée.");
 }
 
 // ─── Helper: Admin Token ────────────────────────────────────────────────────────
@@ -58,8 +66,12 @@ function adminAuth(req, res, next) {
 // ─── POST /api/admin/login ─────────────────────────────────────────────────────
 // Connexion admin avec email + mot de passe
 
-router.post('/login', async (req, res) => {
+router.post('/login', adminLoginRateLimiter, async (req, res) => {
   try {
+    if (!ADMIN_EMAIL || !ADMIN_PASSWORD_HASH) {
+      return res.status(503).json({ success: false, error: "Console d'administration non configurée." });
+    }
+
     const { email, password } = req.body;
     if (!email || !password) {
       return res.status(400).json({ success: false, error: 'Email et mot de passe requis.' });
@@ -70,17 +82,11 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ success: false, error: 'Email ou mot de passe incorrect.' });
     }
 
-    // Vérifier le mot de passe
-    // Si ADMIN_PASSWORD_HASH est défini, utiliser bcrypt
-    // Sinon, vérifier contre ADMIN_PASSWORD (plain text pour dev)
-    if (ADMIN_PASSWORD_HASH) {
-      const valid = await bcrypt.compare(password, ADMIN_PASSWORD_HASH);
-      if (!valid) {
-        return res.status(401).json({ success: false, error: 'Email ou mot de passe incorrect.' });
-      }
-    } else if (password === process.env.ADMIN_PASSWORD) {
-      // Mode dev sans hash
-    } else {
+    // Un seul chemin : comparaison bcrypt. Le repli « mot de passe en clair
+    // dans ADMIN_PASSWORD » est supprimé — quand les deux variables étaient
+    // absentes, la comparaison undefined === undefined laissait entrer.
+    const valid = await bcrypt.compare(password, ADMIN_PASSWORD_HASH);
+    if (!valid) {
       return res.status(401).json({ success: false, error: 'Email ou mot de passe incorrect.' });
     }
 
