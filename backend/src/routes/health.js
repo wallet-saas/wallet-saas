@@ -1,4 +1,5 @@
 const express = require('express');
+const adminAuth = require('../middleware/adminAuth');
 const router = express.Router();
 const { supabase } = require('../config/supabase');
 const googleWalletService = require('../services/googleWalletService');
@@ -83,7 +84,7 @@ router.get('/', async (req, res) => {
 // Diagnostic rapide : quelle adresse est réellement utilisée pour construire
 // les liens d'installation et les QR codes. Aucun secret exposé.
 
-router.get('/urls', (req, res) => {
+router.get('/urls', adminAuth, (req, res) => {
   const frontendUrl = process.env.FRONTEND_URL || '(non défini — repli sur localhost)';
   const apiUrl = process.env.API_URL || '(non défini)';
 
@@ -96,7 +97,7 @@ router.get('/urls', (req, res) => {
   });
 });
 
-router.get('/diagnostics', async (req, res) => {
+router.get('/diagnostics', adminAuth, async (req, res) => {
   const diagnostics = {
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || 'development',
@@ -134,7 +135,7 @@ router.get('/diagnostics', async (req, res) => {
  * GET /api/health/test-apple
  * Teste la génération d'un pass Apple Wallet et retourne l'erreur exacte
  */
-router.get('/test-apple', async (req, res) => {
+router.get('/test-apple', adminAuth, async (req, res) => {
   const result = {
     configured: appleWalletService.isConfigured(),
     pass_type_id: appleWalletService.APPLE_PASS_TYPE_ID || 'N/A',

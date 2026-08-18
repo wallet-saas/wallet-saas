@@ -11,6 +11,8 @@ const { setupWalletCard, updateWalletCard } = require('../controllers/walletSetu
 const googleWalletService = require('../services/googleWalletService');
 const appleWalletService = require('../services/appleWalletService');
 const authMiddleware = require('../middleware/authMiddleware');
+const adminAuth = require('../middleware/adminAuth');
+const { creationCarteRateLimiter } = require('../middleware/rateLimiter');
 const { requireCommercant } = authMiddleware;
 const { walletSetupValidation, handleValidationErrors } = require('../middleware/validation');
 
@@ -60,7 +62,7 @@ router.get('/download/:serial', downloadPass);
  * précisément où la génération échoue sans avoir à lire les logs du serveur.
  * Ne renvoie aucun secret : uniquement des présences et des tailles.
  */
-router.get('/diag/:serial', async (req, res) => {
+router.get('/diag/:serial', adminAuth, async (req, res) => {
   const etapes = [];
   const ajouter = (nom, ok, detail) => etapes.push({ etape: nom, ok, detail });
 
@@ -414,14 +416,16 @@ router.get('/cartes', authMiddleware, getCommercantCards);
  * @desc    Générer une carte pour un client (page d'installation publique)
  * @access  Public
  */
-router.post('/generate-for/:commercantId', generateCardForClient);
+// Création d'une carte par un client depuis la page d'installation : route
+// publique par nature (personne n'a de compte), donc plafonnée.
+router.post('/generate-for/:commercantId', creationCarteRateLimiter, generateCardForClient);
 
 /**
  * @route   GET /api/wallet/test-google
  * @desc    Diagnostic Google Wallet (env vars, credentials, access token)
  * @access  Public (temporaire — à supprimer en prod)
  */
-router.get('/test-google', async (req, res) => {
+router.get('/test-google', adminAuth, async (req, res) => {
   const report = await googleWalletService.testConnection();
   res.json(report);
 });
@@ -431,7 +435,7 @@ router.get('/test-google', async (req, res) => {
  * @desc    Test génération URL Google Wallet complète
  * @access  Public (temporaire — à supprimer en prod)
  */
-router.get('/test-save-url', async (req, res) => {
+router.get('/test-save-url', adminAuth, async (req, res) => {
   const report = await googleWalletService.testGenerateSaveUrl();
   res.json(report);
 });

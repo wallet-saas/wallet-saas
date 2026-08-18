@@ -19,11 +19,17 @@ const express = require('express');
 const router = express.Router();
 const analyticsService = require('../services/analyticsService');
 const authMiddleware = require('../middleware/authMiddleware');
+const adminAuth = require('../middleware/adminAuth');
 const commercantAnalyticsService = require('../services/commercantAnalyticsService');
+
+// ⚠️ Les routes ci-dessous exposent la santé financière de Stamply :
+// chiffre d'affaires, MRR, taux de résiliation, classement des commerçants.
+// Elles étaient accessibles sans aucune authentification. Elles sont
+// désormais réservées à la console d'administration.
 
 // ─── GET /api/analytics/dashboard ─────────────────────────────────────────────
 
-router.get('/dashboard', async (req, res) => {
+router.get('/dashboard', adminAuth, async (req, res) => {
   try {
     const dashboard = await analyticsService.getAnalyticsDashboard();
     res.json({ success: true, data: dashboard });
@@ -35,7 +41,7 @@ router.get('/dashboard', async (req, res) => {
 
 // ─── GET /api/analytics/mrr ───────────────────────────────────────────────────
 
-router.get('/mrr', async (req, res) => {
+router.get('/mrr', adminAuth, async (req, res) => {
   try {
     const mrr = await analyticsService.getMRR();
     res.json({ success: true, data: mrr });
@@ -46,7 +52,7 @@ router.get('/mrr', async (req, res) => {
 
 // ─── GET /api/analytics/churn ─────────────────────────────────────────────────
 
-router.get('/churn', async (req, res) => {
+router.get('/churn', adminAuth, async (req, res) => {
   try {
     const churn = await analyticsService.getChurnRate();
     res.json({ success: true, data: churn });
@@ -57,7 +63,7 @@ router.get('/churn', async (req, res) => {
 
 // ─── GET /api/analytics/ltv ───────────────────────────────────────────────────
 
-router.get('/ltv', async (req, res) => {
+router.get('/ltv', adminAuth, async (req, res) => {
   try {
     const ltv = await analyticsService.getLTV();
     res.json({ success: true, data: ltv });
@@ -68,7 +74,7 @@ router.get('/ltv', async (req, res) => {
 
 // ─── GET /api/analytics/arpu ──────────────────────────────────────────────────
 
-router.get('/arpu', async (req, res) => {
+router.get('/arpu', adminAuth, async (req, res) => {
   try {
     const arpu = await analyticsService.getARPU();
     res.json({ success: true, data: arpu });
@@ -79,7 +85,7 @@ router.get('/arpu', async (req, res) => {
 
 // ─── GET /api/analytics/signups ───────────────────────────────────────────────
 
-router.get('/signups', async (req, res) => {
+router.get('/signups', adminAuth, async (req, res) => {
   try {
     const signups = await analyticsService.getSignupHistory();
     res.json({ success: true, data: signups });
@@ -90,7 +96,7 @@ router.get('/signups', async (req, res) => {
 
 // ─── GET /api/analytics/revenue ───────────────────────────────────────────────
 
-router.get('/revenue', async (req, res) => {
+router.get('/revenue', adminAuth, async (req, res) => {
   try {
     const revenue = await analyticsService.getRevenueHistory();
     res.json({ success: true, data: revenue });
@@ -101,7 +107,7 @@ router.get('/revenue', async (req, res) => {
 
 // ─── GET /api/analytics/retention ─────────────────────────────────────────────
 
-router.get('/retention', async (req, res) => {
+router.get('/retention', adminAuth, async (req, res) => {
   try {
     const retention = await analyticsService.getRetention();
     res.json({ success: true, data: retention });
@@ -112,7 +118,7 @@ router.get('/retention', async (req, res) => {
 
 // ─── GET /api/analytics/scans ─────────────────────────────────────────────────
 
-router.get('/scans', async (req, res) => {
+router.get('/scans', adminAuth, async (req, res) => {
   try {
     const scans = await analyticsService.getScanStats();
     res.json({ success: true, data: scans });
@@ -123,7 +129,10 @@ router.get('/scans', async (req, res) => {
 
 // ─── GET /api/analytics/top-commerçants ───────────────────────────────────────
 
-router.get('/top-commerçants', async (req, res) => {
+// Le chemin d'origine contient une cédille : les navigateurs l'encodent en
+// %C3%A7 et Express ne reconnaissait plus la route — elle répondait 404 depuis
+// le début. On garde les deux écritures, la version sans accent fonctionne.
+router.get(['/top-commercants', '/top-commerçants'], adminAuth, async (req, res) => {
   try {
     const top = await analyticsService.getTopCommerçants();
     res.json({ success: true, data: top });
@@ -134,7 +143,7 @@ router.get('/top-commerçants', async (req, res) => {
 
 // ─── GET /api/analytics/projections ───────────────────────────────────────────
 
-router.get('/projections', async (req, res) => {
+router.get('/projections', adminAuth, async (req, res) => {
   try {
     const projections = await analyticsService.getProjections();
     res.json({ success: true, data: projections });
