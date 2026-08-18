@@ -48,10 +48,15 @@ function succesTentative(cle) {
 
 /** Code d'équipe lisible, sans caractères ambigus (0/O, 1/I). */
 function genererCodeEquipe() {
+  // Math.random() est prévisible : deux commerces inscrits à la même seconde
+  // pouvaient obtenir des codes voisins. crypto.randomInt tire au sort de
+  // façon imprévisible. L'alphabet évite I, O, 0 et 1, illisibles quand on
+  // dicte le code à un saisonnier.
+  const crypto = require('crypto');
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let suite = '';
   for (let i = 0; i < 6; i++) {
-    suite += alphabet[Math.floor(Math.random() * alphabet.length)];
+    suite += alphabet[crypto.randomInt(alphabet.length)];
   }
   return `STAMP-${suite}`;
 }
@@ -449,7 +454,11 @@ router.post('/login', async (req, res) => {
             permissions,
           },
           process.env.JWT_SECRET,
-          { expiresIn: '30d' }
+          // 7 jours plutôt que 30 : un employé se connecte depuis n'importe
+          // quel appareil, souvent partagé. Un mois d'accès après un téléphone
+          // perdu ou un départ, c'est trop long. Ressaisir un PIN à quatre
+          // chiffres une fois par semaine ne gêne personne en caisse.
+          { expiresIn: '7d' }
         );
 
         return res.json({

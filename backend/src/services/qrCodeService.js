@@ -22,7 +22,25 @@ const crypto = require('crypto');
 
 // Clé secrète pour la signature HMAC
 // En production, utiliser une variable d'environnement
-const QR_SECRET = process.env.QR_SECRET || 'stamply-qr-secret-2026';
+// Le secret qui signe les QR dynamiques.
+//
+// Il y avait ici une valeur de repli écrite en clair dans le dépôt : avec
+// elle, n'importe quel lecteur du code pouvait fabriquer un QR valide pour la
+// carte de son choix et se faire tamponner sans passer en caisse.
+//
+// On ne peut pas simplement exiger QR_SECRET : la variable n'existe pas sur
+// Render, et le scan s'arrêterait net chez les commerçants. On la dérive donc
+// du JWT_SECRET, qui lui est bien défini, secret, et stable d'un redémarrage
+// à l'autre — les QR déjà en circulation restent valides. Définir QR_SECRET
+// sur Render prend le dessus si tu veux séparer les deux secrets un jour.
+const QR_SECRET = process.env.QR_SECRET
+  || (process.env.JWT_SECRET
+      ? require('crypto').createHmac('sha256', process.env.JWT_SECRET).update('stamply:qr').digest('hex')
+      : null);
+
+if (!QR_SECRET) {
+  console.error('[QR] Ni QR_SECRET ni JWT_SECRET : les QR dynamiques ne peuvent pas être signés.');
+}
 
 // Durée de validité du QR code (ms) — 5 minutes par défaut
 const QR_VALIDITY_MS = parseInt(process.env.QR_VALIDITY_MS) || 5 * 60 * 1000;

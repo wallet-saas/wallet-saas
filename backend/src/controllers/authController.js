@@ -36,10 +36,10 @@ const register = async (req, res) => {
     }
 
     // Validation mot de passe (min 6 caractères)
-    if (password.length < 6) {
+    if (password.length < 10) {
       return res.status(400).json({
         success: false,
-        error: 'Le mot de passe doit contenir au moins 6 caractères.'
+        error: 'Le mot de passe doit contenir au moins 10 caractères.'
       });
     }
 
@@ -295,10 +295,10 @@ const changePassword = async (req, res) => {
       });
     }
 
-    if (nouveau_password.length < 6) {
+    if (nouveau_password.length < 10) {
       return res.status(400).json({
         success: false,
-        error: 'Le nouveau mot de passe doit contenir au moins 6 caractères.'
+        error: 'Le nouveau mot de passe doit contenir au moins 10 caractères.'
       });
     }
 
@@ -348,10 +348,10 @@ const definirMotDePasse = async (req, res) => {
   try {
     const { nouveau_password } = req.body;
 
-    if (!nouveau_password || nouveau_password.length < 6) {
+    if (!nouveau_password || nouveau_password.length < 10) {
       return res.status(400).json({
         success: false,
-        error: 'Le mot de passe doit contenir au moins 6 caractères.',
+        error: 'Le mot de passe doit contenir au moins 10 caractères.',
       });
     }
 

@@ -11,8 +11,14 @@ const registerValidation = [
     .isEmail().withMessage('Email invalide.')
     .normalizeEmail()
     .isLength({ max: 255 }).withMessage('Email trop long (max 255 caractères).'),
+  // 6 caractères se cassent en quelques secondes avec un dictionnaire.
+  // 10 caractères, sans exiger de symbole exotique : c'est la longueur qui
+  // protège, pas les caractères bizarres qu'on finit par noter sur un post-it.
   body('password')
-    .isLength({ min: 6, max: 128 }).withMessage('Le mot de passe doit contenir au moins 6 caractères.'),
+    .isLength({ min: 10, max: 128 })
+    .withMessage('Le mot de passe doit contenir au moins 10 caractères.')
+    .not().isIn(['motdepasse', 'password', 'azertyuiop', '1234567890', 'stamply123'])
+    .withMessage('Ce mot de passe est trop courant. Choisissez-en un autre.'),
   body('nom_enseigne')
     .trim()
     .isLength({ min: 2, max: 255 }).withMessage('Le nom d\'enseigne doit contenir entre 2 et 255 caractères.'),
