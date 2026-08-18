@@ -142,7 +142,9 @@ router.post('/', authMiddleware, [
 // GET /api/offres-flash
 // Lister les offres flash du commerçant
 // ============================================
-router.get('/', [
+// Liste des offres du commerçant connecté. L'authentification manquait :
+// la route lisait req.commercant.id sur un objet inexistant et répondait 500.
+router.get('/', authMiddleware, [
   query('status').optional().isIn(['active', 'past', 'all']),
 ], async (req, res) => {
   const errors = validationResult(req);
